@@ -1,0 +1,30 @@
+spring:
+  application:
+    name: tomato-live
+  # Defaults match docker-compose.yml for local development; override with env vars elsewhere.
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://localhost:5432/tomato}
+    username: ${DB_USER:tomato}
+    password: ${DB_PASSWORD:tomato}
+  data:
+    redis:
+      url: ${REDIS_URL:redis://localhost:6379}
+  jackson:
+    property-naming-strategy: SNAKE_CASE
+
+server:
+  error:
+    include-stacktrace: never
+    include-message: never
+
+springdoc:
+  api-docs:
+    path: /docs/api
+  swagger-ui:
+    path: /docs
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health

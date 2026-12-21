@@ -7,7 +7,7 @@ Full brief: `SPEC.md`. Rules: `AGENTS.md`.
 
 | Phase | Scope | Status |
 |---|---|---|
-| Phase 0 | Scaffold: version pairing, build, Modulith, Flyway, Redis, springdoc, error format, Testcontainers | In progress |
+| Phase 0 | Scaffold: version pairing, build, Modulith, Flyway, Redis, springdoc, error format, Testcontainers | Done |
 | M1 | Auth and roles (JWT), validation, one error format | Not started |
 | M2 | Order state machine, idempotent order creation | Not started |
 | M3 | Rider locations (Redis GEO + last-seen), 60 s offline | Not started |
@@ -52,15 +52,42 @@ module layout, phases): `docs/DESIGN.md`. Worked examples for each decision: `do
 | JSON and money | snake_case JSON everywhere; money as integer cents in the DB, decimal `total` in JSON | Matches hook field names (`offer_id`, `rider_capacity`); no floating-point money errors. |
 | Bonus features | None for now (no batching, surge, rate limiting) | Mandatory items and the concurrency work carry the most weight; capacity 2 leaves room for batching later. |
 
+## Versions (Phase 0)
+
+Context7 was not reachable in the Phase 0 session. The pairing was checked against the artifacts' own POMs
+on Maven Central and the projects' docs (via Firecrawl); the user approved going ahead on that evidence.
+
+| Artifact | Version | Evidence |
+|---|---|---|
+| Spring Boot (plugin + BOM) | 4.1.4 | latest 4.1.x |
+| Spring Framework / Jackson / Flyway / Testcontainers | 7.0.12 / 3.1.9 / 12.4.0 / 2.0.5 | managed by Boot 4.1.4 |
+| Spring AI BOM | 2.0.4 (BOM only; Gemini starter comes in M7) | its root POM sets `spring-boot.version` 4.1.4 |
+| Spring Modulith BOM | 2.1.3 | its root POM sets `spring-boot.version` 4.1.3 (same minor) |
+| springdoc-openapi webmvc-ui | 3.2.0 | springdoc FAQ: Boot 4.1.x pairs with 3.1.x to 3.2.x; 3.2.1 and later are built on Boot 4.2 |
+| Gradle (wrapper) / Java | 9.9.4 / 21 | |
+
 ## How to run and test
 
-To be filled in as Phase 0 produces them.
+- Build and test (needs Docker for Testcontainers): `./gradlew test`
+- Run everything in Docker: `docker compose up -d --build`, then the app is on `http://localhost:8080`
+- Run locally: `docker compose up -d postgres redis` then `./gradlew bootRun`
+- Host ports can be changed with `POSTGRES_HOST_PORT`, `REDIS_HOST_PORT`, `APP_HOST_PORT`
+  (with a different Postgres port, also set `DB_URL` for `bootRun`)
+- API docs: `/docs` (Swagger UI), `/docs/api` (OpenAPI JSON). Health: `/actuator/health`
 
-- Infrastructure: `docker compose up -d postgres redis`
-- Build and test: _TBD_
-- Run the app: _TBD_
-- API docs: `/docs` (once scaffolded)
+### Phase 0 layout
+
+- `com.tomato.live.common` is an OPEN Modulith module: `ApiException`, `GlobalProblemHandler`
+  (RFC 9457 + `code` + `errors[{field,message}]`, snake_case field names), `ClockConfig` (UTC), `OpenApiConfig`.
+- Error bodies omit `type`; per RFC 9457 that means `about:blank`. `detail` is always present
+  (falls back to the status reason phrase). 500s log the exception and return a generic detail.
+- Flyway `V1__users.sql`. Tests share one context through the `@IntegrationTest` annotation
+  (`support/TestcontainersConfig`: postgres:16 and redis:7).
 
 ## Known issues
 
-None yet.
+- On this dev machine a separate `postgres_db` container already holds host port 5432. Start compose with
+  `POSTGRES_HOST_PORT=55432` (or stop that container). Tests are unaffected (Testcontainers).
+- On this dev machine Java cannot reach one GitHub CDN address (185.199.109.133), so the Gradle wrapper
+  download timed out. Workaround used: download the zip with curl into `~/.gradle/wrapper/dists/gradle-9.9.4-bin/<hash>/`
+  and check it against the official `.sha256`. Not a project problem.
