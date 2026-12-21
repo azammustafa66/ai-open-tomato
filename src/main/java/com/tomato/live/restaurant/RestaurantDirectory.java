@@ -31,6 +31,13 @@ public class RestaurantDirectory {
         return id;
     }
 
+    public boolean exists(UUID restaurantId) {
+        return jdbc.sql("SELECT EXISTS (SELECT 1 FROM restaurants WHERE id = :id)")
+                .param("id", restaurantId)
+                .query(Boolean.class)
+                .single();
+    }
+
     /** The restaurant id owned by a user, if that user has one. */
     public Optional<UUID> findIdByUserId(UUID userId) {
         return jdbc.sql("SELECT id FROM restaurants WHERE user_id = :userId")
