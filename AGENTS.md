@@ -13,3 +13,4 @@ Rules:
 - Test hooks must match SPEC.md exactly: /api/eval/actors, GET /api/riders/:id/offers, webhook secret from env (whsec_aiopen_r2_test).
 - Write tests first. One phase per session.
 - After a phase finishes give the user a completion text
+- Before ending any session, update HANDOFF.md and commit. Never leave the build broken.

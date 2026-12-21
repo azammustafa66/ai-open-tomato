@@ -1,3 +1,4 @@
+@AGENTS.md
 # Tomato Live
 Backend only. Full brief is in SPEC.md - read it before any phase.
 Stack: Java 21, Spring Boot 4, Postgres 16, Redis 7, Flyway, springdoc (/docs).
