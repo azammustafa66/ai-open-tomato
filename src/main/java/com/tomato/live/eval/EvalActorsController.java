@@ -1,6 +1,7 @@
 package com.tomato.live.eval;
 
 import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.security.SecurityRequirements;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
@@ -28,6 +29,7 @@ class EvalActorsController {
     }
 
     @PostMapping("/actors")
+    @SecurityRequirements
     @Operation(summary = "Create riders, restaurants and customers with tokens",
             description = "Riders are placed within 2 km of `near` and marked online in the location store; "
                     + "restaurants within 500 m. `rider_capacity` defaults to 2, missing counts to 0.")

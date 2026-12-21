@@ -4,7 +4,6 @@ import com.nimbusds.jose.jwk.source.ImmutableSecret;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.UUID;
-import javax.crypto.spec.SecretKeySpec;
 import org.springframework.security.oauth2.jose.jws.MacAlgorithm;
 import org.springframework.security.oauth2.jwt.JwsHeader;
 import org.springframework.security.oauth2.jwt.JwtClaimsSet;
@@ -31,8 +30,7 @@ public class JwtService {
     JwtService(JwtProperties properties, Clock clock) {
         this.properties = properties;
         this.clock = clock;
-        var key = new SecretKeySpec(properties.secretBytes(), "HmacSHA256");
-        this.encoder = new NimbusJwtEncoder(new ImmutableSecret<>(key));
+        this.encoder = new NimbusJwtEncoder(new ImmutableSecret<>(properties.signingKey()));
     }
 
     public String issue(UUID userId, Role role, UUID actorId) {

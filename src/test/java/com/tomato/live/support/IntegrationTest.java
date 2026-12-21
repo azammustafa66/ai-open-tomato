@@ -11,11 +11,19 @@ import org.springframework.context.annotation.Import;
 /**
  * Full application context against Testcontainers Postgres + Redis. Every integration test uses
  * this same annotation so Spring's context cache shares one context (and one pair of containers).
- * The eval hook is on here because later phases create their actors through it.
+ * The eval hook is on here because later phases create their actors through it, and an admin is
+ * seeded with {@link #ADMIN_EMAIL} / {@link #ADMIN_PASSWORD}.
  */
 @Target(ElementType.TYPE)
 @Retention(RetentionPolicy.RUNTIME)
-@SpringBootTest(properties = "tomato.eval.enabled=true")
+@SpringBootTest(properties = {
+        "tomato.eval.enabled=true",
+        "tomato.admin.email=" + IntegrationTest.ADMIN_EMAIL,
+        "tomato.admin.password=" + IntegrationTest.ADMIN_PASSWORD})
 @AutoConfigureMockMvc
 @Import(TestcontainersConfig.class)
-public @interface IntegrationTest {}
+public @interface IntegrationTest {
+
+    String ADMIN_EMAIL = "admin@tomato.test";
+    String ADMIN_PASSWORD = "admin-passw0rd-for-tests";
+}

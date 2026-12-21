@@ -9,7 +9,8 @@ Full brief: `SPEC.md`. Rules: `AGENTS.md`.
 |---|---|---|
 | Phase 0 | Scaffold: version pairing, build, Modulith, Flyway, Redis, springdoc, error format, Testcontainers | Done |
 | Phase 1 | Eval hooks: riders/restaurants tables, JwtService (issue), `POST /api/eval/actors` behind `TOMATO_EVAL_ENABLED`, riders seeded into Redis | Done |
-| M1 | Auth and roles (JWT), validation, one error format | Not started |
+| Phase 2 | Auth: JWT resource server, roles, register/login, admin seeder, 401/403 as ProblemDetail | Done |
+| M1 | Auth and roles (JWT), validation, one error format | Auth and roles done (Phase 2); validation grows per endpoint |
 | M2 | Order state machine, idempotent order creation | Not started |
 | M3 | Rider locations (Redis GEO + last-seen), 60 s offline | Not started |
 | M4 | Dispatch: nearest rider, 30 s offers, safe under parallel dispatch | Not started |
@@ -107,8 +108,8 @@ on Maven Central and the projects' docs (via Firecrawl); the user approved going
 
 ## Next
 
-Phase 2 (Auth) per `docs/DESIGN.md`: security filter chain (resource server on the same `JWT_SECRET`), roles,
-register/login, admin seeder, 401/403 as ProblemDetail. `/api/eval/actors` must stay unauthenticated.
+Phase 3 per `docs/DESIGN.md`. Protect new endpoints with `@PreAuthorize("hasRole(...)")` and take the caller from
+`@AuthenticationPrincipal CurrentActor`; anything not on the open list already needs a token.
 
 ## Known issues
 
@@ -117,3 +118,36 @@ register/login, admin seeder, 401/403 as ProblemDetail. `/api/eval/actors` must 
 - On this dev machine Java cannot reach one GitHub CDN address (185.199.109.133), so the Gradle wrapper
   download timed out. Workaround used: download the zip with curl into `~/.gradle/wrapper/dists/gradle-9.9.4-bin/<hash>/`
   and check it against the official `.sha256`. Not a project problem.
+
+## Phase 2 (Auth)
+
+Decisions (each confirmed with the user):
+
+| Area | Choice |
+|---|---|
+| Who can register | CUSTOMER, RESTAURANT (needs `name`, `location`), RIDER (`capacity` 1-10, default 2). ADMIN only via the seeder. |
+| Default policy | Deny by default. Open: POST `/api/eval/actors`, `/api/auth/register`, `/api/auth/login`; GET `/docs`, `/docs/**`, `/swagger-ui/**`, `/actuator/health/**`; `/error`. |
+| Responses | `{token, token_type: "Bearer", expires_in, user_id, role, actor_id}`: 201 register, 200 login. `GET /api/auth/me` returns `{user_id, role, actor_id}`. |
+| Error codes | `UNAUTHORIZED` 401 (with `WWW-Authenticate: Bearer`), `FORBIDDEN` 403, `INVALID_CREDENTIALS` 401 (same answer for unknown email and wrong password, dummy BCrypt check), `EMAIL_TAKEN` 409, plus the existing `VALIDATION_FAILED` / `MALFORMED_REQUEST`. |
+| Admin | Created from `ADMIN_EMAIL`/`ADMIN_PASSWORD` only if that email is absent; never reset. Both unset: skipped (INFO log). One set or invalid: startup fails. |
+| Role checks | `@PreAuthorize("hasRole('X')")` per endpoint, no role hierarchy (ADMIN is not a superuser by default). |
+| Passwords | 12+ characters, at most 72 UTF-8 bytes (BCrypt limit), at least one letter and one digit. Emails are trimmed and lower-cased. |
+| Clock skew | Spring default 60 s. |
+
+Layout (`auth` module):
+- `SecurityConfig`: stateless filter chain, `NimbusJwtDecoder` HS256 on `JwtProperties.signingKey()` (the same key
+  `JwtService` signs with), timestamp validator on the app `Clock` plus `ActorClaims.VALIDATOR` (bad `sub`/`role`/
+  `actor_id`/missing `exp` is a 401, never a 500), BCrypt `PasswordEncoder`, `@EnableMethodSecurity`.
+- `CurrentActor(userId, role, actorId)`: public; inject with `@AuthenticationPrincipal CurrentActor` or call
+  `CurrentActor.current()`. Principal of `ActorAuthenticationToken` (authority `ROLE_<role>`).
+- `SecurityProblemHandler` renders 401/403 through the MVC `handlerExceptionResolver`, so they use the global
+  ProblemDetail format. `SecurityExceptionPassThrough` rethrows `@PreAuthorize` denials out of the catch-all 500.
+- `AuthService`: hash outside the transaction; user row plus rider/restaurant row in one `TransactionTemplate`;
+  `INSERT ... ON CONFLICT (email) DO NOTHING` decides `EMAIL_TAKEN`.
+- `AdminSeeder` (ApplicationRunner), `AdminProperties`, `PasswordPolicy` + `@StrongPassword`, `EmailAddresses`.
+- Lookups added: `RiderRegistry.findIdByUserId`, `RestaurantDirectory.findIdByUserId`. `common.LatLng` is the
+  shared request lat/lng (eval uses it too).
+- OpenAPI: global `bearerAuth` scheme; register, login and eval are marked as needing no token.
+- Tests: `BearerTokenIT`, `AccessMatrixIT` (with test-only `RoleProbeController` under `/test/roles`), `AuthIT`,
+  `PasswordPolicyTest`, `AdminSeederTest`; `support.TestTokens` hand-builds tokens. 161 tests green.
+- Env: `ADMIN_EMAIL`, `ADMIN_PASSWORD` (passed through in docker-compose). `JWT_SECRET` verifies as well as signs.
