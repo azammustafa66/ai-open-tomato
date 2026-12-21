@@ -9,6 +9,7 @@ import com.tomato.live.support.IntegrationTest;
 import java.time.Clock;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.data.redis.connection.RedisConnectionCommands;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.test.web.servlet.MockMvc;
@@ -45,7 +46,7 @@ class ContextAndInfraIT {
 
     @Test
     void redisAnswersPing() {
-        String pong = redis.execute((org.springframework.data.redis.connection.RedisConnection c) -> c.ping());
+        String pong = redis.execute(RedisConnectionCommands::ping);
 
         assertThat(pong).isEqualTo("PONG");
     }

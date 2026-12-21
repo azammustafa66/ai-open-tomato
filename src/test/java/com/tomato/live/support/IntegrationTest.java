@@ -11,10 +11,11 @@ import org.springframework.context.annotation.Import;
 /**
  * Full application context against Testcontainers Postgres + Redis. Every integration test uses
  * this same annotation so Spring's context cache shares one context (and one pair of containers).
+ * The eval hook is on here because later phases create their actors through it.
  */
 @Target(ElementType.TYPE)
 @Retention(RetentionPolicy.RUNTIME)
-@SpringBootTest
+@SpringBootTest(properties = "tomato.eval.enabled=true")
 @AutoConfigureMockMvc
 @Import(TestcontainersConfig.class)
 public @interface IntegrationTest {}
