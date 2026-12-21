@@ -1,10 +1,13 @@
-Overview
+# Overview
+
 Tomato does 50,000 orders a day in one city. When food is ready, the nearest free rider must be assigned within seconds. No order may go to two riders, no rider may take more than they can carry, and customers must see the rider move live with an ETA. Build the backend. A frontend is optional; the API is what we test.
 
-Architecture expected
+## Architecture expected
+
 Order API, an async dispatch worker driven by a queue (never inside the HTTP request), rider location ingestion (pings every 5 seconds), and a realtime gateway (WebSocket or SSE) for tracking. One deployable with clear modules is fine.
 
-Required contract
+## Required contract
+
 POST /api/orders (with an Idempotency-Key header), POST /api/orders/:id/status, POST /api/riders/:id/location, POST /api/riders/:id/offers/:offerId/accept, GET /api/orders/:id, and GET /api/orders/:id/track (SSE) or a WebSocket channel documented in the README. OpenAPI docs at /docs.
 
 Test hooks our automated tests use (keep them exactly):
@@ -15,7 +18,8 @@ Payment webhook at POST /api/payments/webhook, body {"id", "type": "payment.succ
 Order JSON includes id, status and total.
 Your GitHub repo must be public, created after the brief unlocks.
 
-Core requirements
+## Core requirements
+
 Mandatory
 
 M1 Auth and roles: customer, restaurant, rider, admin (JWT), input validation, one consistent error format.
@@ -32,16 +36,18 @@ M6 Payments: a mock provider sends a signed webhook. Verify the signature, proce
 
 M7 AI support: POST /api/support/ask answers "where is my order?" and "why is it late?" from real order data through tool calls, never inventing a status. Also classify delay reasons for ops.
 
-Good to have
+## Good to have
 
 G1 Integration tests for dispatch races.
 
 G2 A simulator script that creates 200 orders and 100 moving riders.
 
-Bonus
+## Bonus
+
 Batching 2 orders on one route to one rider. Surge-aware assignment. Rate limiting.
 
-Evaluation checklist
+## Evaluation checklist
+
 Area	What we look for	Points
 API design and auth	Roles, validation, errors, docs	10
 State machine and idempotency	Illegal transitions rejected, no duplicate orders	15
