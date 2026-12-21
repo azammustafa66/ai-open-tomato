@@ -2,6 +2,8 @@ package com.tomato.live.auth;
 
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
+import javax.crypto.SecretKey;
+import javax.crypto.spec.SecretKeySpec;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 
 /**
@@ -26,5 +28,10 @@ record JwtProperties(String secret, Duration ttl) {
 
     byte[] secretBytes() {
         return secret.getBytes(StandardCharsets.UTF_8);
+    }
+
+    /** The HS256 key both {@link JwtService} (signing) and the resource server (verifying) use. */
+    SecretKey signingKey() {
+        return new SecretKeySpec(secretBytes(), "HmacSHA256");
     }
 }

@@ -1,6 +1,7 @@
 package com.tomato.live.restaurant;
 
 import com.tomato.live.common.GeoPoint;
+import java.util.Optional;
 import java.util.UUID;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Service;
@@ -28,5 +29,13 @@ public class RestaurantDirectory {
                 .param("lng", location.lng())
                 .update();
         return id;
+    }
+
+    /** The restaurant id owned by a user, if that user has one. */
+    public Optional<UUID> findIdByUserId(UUID userId) {
+        return jdbc.sql("SELECT id FROM restaurants WHERE user_id = :userId")
+                .param("userId", userId)
+                .query(UUID.class)
+                .optional();
     }
 }

@@ -1,5 +1,6 @@
 package com.tomato.live.rider;
 
+import java.util.Optional;
 import java.util.UUID;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Service;
@@ -23,5 +24,13 @@ public class RiderRegistry {
                 .param("capacity", capacity)
                 .update();
         return id;
+    }
+
+    /** The rider id owned by a user, if that user has one. */
+    public Optional<UUID> findIdByUserId(UUID userId) {
+        return jdbc.sql("SELECT id FROM riders WHERE user_id = :userId")
+                .param("userId", userId)
+                .query(UUID.class)
+                .optional();
     }
 }

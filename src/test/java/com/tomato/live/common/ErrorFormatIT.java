@@ -11,19 +11,41 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import static org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers.springSecurity;
+
 import com.tomato.live.support.IntegrationTest;
+import com.tomato.live.support.TestTokens;
+import java.time.Instant;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
+import org.springframework.test.web.servlet.setup.MockMvcBuilders;
+import org.springframework.web.context.WebApplicationContext;
 
 @IntegrationTest
 class ErrorFormatIT {
 
     private static final String PROBLEM_JSON = "application/problem+json";
 
-    @Autowired MockMvc mvc;
+    @Autowired WebApplicationContext context;
+    @Value("${tomato.jwt.secret}") String secret;
+
+    /** Every probe sits behind deny-by-default, so each request carries a valid bearer token. */
+    private MockMvc mvc;
+
+    @BeforeEach
+    void authenticatedMockMvc() {
+        String token = TestTokens.sign(secret, TestTokens.validClaims("CUSTOMER", Instant.now()));
+        mvc = MockMvcBuilders.webAppContextSetup(context)
+                .apply(springSecurity())
+                .defaultRequest(get("/").header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
+                .build();
+    }
 
     private static void assertProblemShape(ResultActions result, int status, String code, String path) throws Exception {
         result.andExpect(status().is(status))
@@ -76,7 +98,7 @@ class ErrorFormatIT {
     }
 
     @Test
-    void unknownRouteIsNotFound() throws Exception {
+    void authenticatedUnknownRouteIsNotFound() throws Exception {
         assertProblemShape(mvc.perform(get("/api/does-not-exist")), 404, "NOT_FOUND", "/api/does-not-exist");
     }
 

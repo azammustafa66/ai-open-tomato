@@ -1,10 +1,11 @@
 package com.tomato.live.auth;
 
+import java.util.Optional;
 import java.util.UUID;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Service;
 
-/** Creates rows in {@code users}. Phase 2 adds email/password accounts; this phase only needs token-only ones. */
+/** Rows in {@code users}: token-only actors (eval hook) and email/password accounts. Emails arrive normalised. */
 @Service
 public class UserAccounts {
 
@@ -22,5 +23,31 @@ public class UserAccounts {
                 .param("role", role.name())
                 .update();
         return id;
+    }
+
+    /** Email and BCrypt hash of an account that can log in. */
+    record StoredCredentials(UUID id, String passwordHash, Role role) {}
+
+    /** Inserts an email/password account; empty when the email is already taken. */
+    Optional<UUID> createWithPassword(String email, String passwordHash, Role role) {
+        UUID id = UUID.randomUUID();
+        int rows = jdbc.sql("""
+                INSERT INTO users (id, email, password_hash, role) VALUES (:id, :email, :hash, :role)
+                ON CONFLICT (email) DO NOTHING""")
+                .param("id", id)
+                .param("email", email)
+                .param("hash", passwordHash)
+                .param("role", role.name())
+                .update();
+        return rows == 1 ? Optional.of(id) : Optional.empty();
+    }
+
+    /** The account for a login attempt; accounts without a password (token-only) are not returned. */
+    Optional<StoredCredentials> findCredentials(String email) {
+        return jdbc.sql("SELECT id, password_hash, role FROM users WHERE email = :email AND password_hash IS NOT NULL")
+                .param("email", email)
+                .query((rs, n) -> new StoredCredentials(
+                        rs.getObject("id", UUID.class), rs.getString("password_hash"), Role.valueOf(rs.getString("role"))))
+                .optional();
     }
 }
