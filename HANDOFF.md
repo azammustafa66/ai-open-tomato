@@ -8,6 +8,7 @@ Full brief: `SPEC.md`. Rules: `AGENTS.md`.
 | Phase | Scope | Status |
 |---|---|---|
 | Phase 0 | Scaffold: version pairing, build, Modulith, Flyway, Redis, springdoc, error format, Testcontainers | Done |
+| Phase 1 | Eval hooks: riders/restaurants tables, JwtService (issue), `POST /api/eval/actors` behind `TOMATO_EVAL_ENABLED`, riders seeded into Redis | Done |
 | M1 | Auth and roles (JWT), validation, one error format | Not started |
 | M2 | Order state machine, idempotent order creation | Not started |
 | M3 | Rider locations (Redis GEO + last-seen), 60 s offline | Not started |
@@ -50,6 +51,10 @@ module layout, phases): `docs/DESIGN.md`. Worked examples for each decision: `do
 | Simulator | Python (asyncio + httpx) | Hundreds of concurrent riders and orders with little code. |
 | Deploy | Multi-stage Dockerfile + `app` service in docker-compose | Portable image; `docker compose up` runs the whole system; platform config can be added later. |
 | JSON and money | snake_case JSON everywhere; money as integer cents in the DB, decimal `total` in JSON | Matches hook field names (`offer_id`, `rider_capacity`); no floating-point money errors. |
+| JWT library | Nimbus via `spring-security-oauth2-jose` (version from the Boot BOM) | Phase 2's resource server verifies with the same library. The jar alone does not turn on Boot 4 security auto-config, so endpoints stay open until Phase 2. |
+| Token lifetime and secret | 24 h (`JWT_TTL`); dev-only default `JWT_SECRET` in `application.yml`; startup fails if the secret is < 32 bytes | Long enough for a grader or simulator run; RFC 7518 needs a 256-bit HS256 key. |
+| Eval actor placement | Riders uniform within 2 km of `near` (GEOADD + last_seen = now); restaurants within 500 m | Every rider is inside the 5 km dispatch radius of every restaurant. |
+| Eval hook contract | 200 OK; counts 0 to 1000, missing = 0; `rider_capacity` 1 to 10, default 2; `near` required and range-checked; 400 `VALIDATION_FAILED` otherwise; 404 when the flag is off | 200 is the safest reading of SPEC's "returns". Response has exactly the SPEC keys. |
 | Bonus features | None for now (no batching, surge, rate limiting) | Mandatory items and the concurrency work carry the most weight; capacity 2 leaves room for batching later. |
 
 ## Versions (Phase 0)
@@ -83,6 +88,27 @@ on Maven Central and the projects' docs (via Firecrawl); the user approved going
   (falls back to the status reason phrase). 500s log the exception and return a generic detail.
 - Flyway `V1__users.sql`. Tests share one context through the `@IntegrationTest` annotation
   (`support/TestcontainersConfig`: postgres:16 and redis:7).
+
+### Phase 1 layout
+
+- `auth`: `Role`, `JwtProperties` (`tomato.jwt.secret` / `ttl`), `JwtService.issue(userId, role, actorId)` (claims
+  `sub` = users.id, `role`, `actor_id`, `iat`, `exp`), `UserAccounts.createTokenOnly(role)`.
+- `rider`: `RiderRegistry.register(userId, capacity)`; table `riders` (V3) with `CHECK (load BETWEEN 0 AND capacity)`.
+- `restaurant`: `RestaurantDirectory.register(userId, name, point)`; table `restaurants` (V2).
+- `location`: `RiderLocationStore.recordAll(positions, at)` pipelines `GEOADD riders:geo` + `ZADD riders:last_seen`
+  (score = epoch ms). Phase 5 adds the ping endpoint and offline sweeper on the same keys.
+- `common.GeoPoint`: validated lat/lng, haversine `distanceMeters`, `destination(bearing, meters)`.
+- `eval`: `EvalActorsController` + `EvalActorsService`, both `@ConditionalOnProperty(tomato.eval.enabled=true)`.
+  Actor ids: rider id, restaurant id, and for customers the user id (no customers table).
+- `@IntegrationTest` turns the eval flag on (later phases create actors through it); `EvalActorsDisabledIT`
+  runs its own context with the flag off.
+- Env: `TOMATO_EVAL_ENABLED` (default false, passed through in docker-compose), `JWT_SECRET`, `JWT_TTL`.
+  Seeded riders go stale after 60 s unless they ping (Phase 5).
+
+## Next
+
+Phase 2 (Auth) per `docs/DESIGN.md`: security filter chain (resource server on the same `JWT_SECRET`), roles,
+register/login, admin seeder, 401/403 as ProblemDetail. `/api/eval/actors` must stay unauthenticated.
 
 ## Known issues
 

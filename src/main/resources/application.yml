@@ -28,3 +28,12 @@ management:
     web:
       exposure:
         include: health
+
+tomato:
+  jwt:
+    # Dev-only default; set JWT_SECRET (>= 32 bytes) on any real deployment.
+    secret: ${JWT_SECRET:dev-only-insecure-jwt-secret-change-me-in-prod}
+    ttl: ${JWT_TTL:24h}
+  eval:
+    # SPEC.md test hook POST /api/eval/actors. Off unless TOMATO_EVAL_ENABLED=true.
+    enabled: ${TOMATO_EVAL_ENABLED:false}

@@ -39,6 +39,9 @@ dependencies {
     implementation("org.springframework.modulith:spring-modulith-starter-core")
     implementation("org.springdoc:springdoc-openapi-starter-webmvc-ui:$springdocVersion")
     implementation("org.flywaydb:flyway-database-postgresql")
+    // Nimbus JOSE via Spring Security (version from the Boot BOM). Issues HS256 JWTs now; Phase 2's
+    // resource server verifies with it. This jar alone does not switch on security auto-config.
+    implementation("org.springframework.security:spring-security-oauth2-jose")
     runtimeOnly("org.postgresql:postgresql")
 
     testImplementation("org.springframework.boot:spring-boot-starter-test")
