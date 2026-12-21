@@ -4,7 +4,7 @@ package com.tomato.live.common;
 public record FieldViolation(String field, String message) {
 
     /** {@code items[0].unitPrice} becomes {@code items[0].unit_price}, matching the JSON the client sent. */
-    static FieldViolation ofJavaPath(String javaPath, String message) {
+    public static FieldViolation ofJavaPath(String javaPath, String message) {
         return new FieldViolation(javaPath.replaceAll("([a-z0-9])([A-Z])", "$1_$2").toLowerCase(), message);
     }
 }

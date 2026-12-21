@@ -29,6 +29,8 @@ class GlobalProblemHandler extends ResponseEntityExceptionHandler {
     static final String VALIDATION_FAILED = "VALIDATION_FAILED";
     static final String MALFORMED_REQUEST = "MALFORMED_REQUEST";
     static final String INTERNAL_ERROR = "INTERNAL_ERROR";
+    static final String VALIDATION_DETAIL = "Request validation failed";
+    static final String MALFORMED_DETAIL = "Request body is missing or is not valid JSON";
     private static final String CODE = "code";
     private static final String ERRORS = "errors";
     private static final String GENERIC_500_DETAIL = "An unexpected error occurred";
@@ -37,7 +39,8 @@ class GlobalProblemHandler extends ResponseEntityExceptionHandler {
 
     @ExceptionHandler(ApiException.class)
     ResponseEntity<Object> handleApiException(ApiException ex, WebRequest request) {
-        ProblemDetail body = problem(ex.status(), ex.getMessage(), ex.code(), Map.of());
+        Map<String, Object> extra = ex.errors().isEmpty() ? Map.of() : Map.of(ERRORS, ex.errors());
+        ProblemDetail body = problem(ex.status(), ex.getMessage(), ex.code(), extra);
         return handleExceptionInternal(ex, body, new HttpHeaders(), ex.status(), request);
     }
 
@@ -72,7 +75,7 @@ class GlobalProblemHandler extends ResponseEntityExceptionHandler {
     @Override
     protected ResponseEntity<Object> handleHttpMessageNotReadable(
             HttpMessageNotReadableException ex, HttpHeaders headers, HttpStatusCode status, WebRequest request) {
-        ProblemDetail body = problem(status, "Request body is missing or is not valid JSON", MALFORMED_REQUEST, Map.of());
+        ProblemDetail body = problem(status, MALFORMED_DETAIL, MALFORMED_REQUEST, Map.of());
         return handleExceptionInternal(ex, body, headers, status, request);
     }
 
@@ -87,7 +90,7 @@ class GlobalProblemHandler extends ResponseEntityExceptionHandler {
 
     private ResponseEntity<Object> validationProblem(
             Exception ex, List<FieldViolation> errors, HttpHeaders headers, HttpStatusCode status, WebRequest request) {
-        ProblemDetail body = problem(status, "Request validation failed", VALIDATION_FAILED, Map.of(ERRORS, errors));
+        ProblemDetail body = problem(status, VALIDATION_DETAIL, VALIDATION_FAILED, Map.of(ERRORS, errors));
         return handleExceptionInternal(ex, body, headers, status, request);
     }
 

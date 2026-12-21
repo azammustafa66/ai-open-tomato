@@ -10,8 +10,9 @@ Full brief: `SPEC.md`. Rules: `AGENTS.md`.
 | Phase 0 | Scaffold: version pairing, build, Modulith, Flyway, Redis, springdoc, error format, Testcontainers | Done |
 | Phase 1 | Eval hooks: riders/restaurants tables, JwtService (issue), `POST /api/eval/actors` behind `TOMATO_EVAL_ENABLED`, riders seeded into Redis | Done |
 | Phase 2 | Auth: JWT resource server, roles, register/login, admin seeder, 401/403 as ProblemDetail | Done |
+| Phase 3 | Orders + idempotency: V4 migration, `OrderStateMachine` + CAS, `POST /api/orders` (Idempotency-Key), status changes and cancel, `GET /api/orders/{id}` | Done |
 | M1 | Auth and roles (JWT), validation, one error format | Auth and roles done (Phase 2); validation grows per endpoint |
-| M2 | Order state machine, idempotent order creation | Not started |
+| M2 | Order state machine, idempotent order creation | Done (Phase 3); payment flips `payment_status` in Phase 4 |
 | M3 | Rider locations (Redis GEO + last-seen), 60 s offline | Not started |
 | M4 | Dispatch: nearest rider, 30 s offers, safe under parallel dispatch | Not started |
 | M5 | Live tracking (SSE) with ETA | Not started |
@@ -108,8 +109,9 @@ on Maven Central and the projects' docs (via Firecrawl); the user approved going
 
 ## Next
 
-Phase 3 per `docs/DESIGN.md`. Protect new endpoints with `@PreAuthorize("hasRole(...)")` and take the caller from
-`@AuthenticationPrincipal CurrentActor`; anything not on the open list already needs a token.
+Phase 4 (payments) per `docs/DESIGN.md`. The webhook sets `orders.payment_status = 'PAID'`; the accept CAS already
+requires it (409 `PAYMENT_PENDING` until then). Phase 5 dispatch listens to `OrderReady` (published inside the READY
+transaction) and sets `rider_id` / `assigned_at`; the rider-side moves already guard on `rider_id = :actor`.
 
 ## Known issues
 
@@ -151,3 +153,40 @@ Layout (`auth` module):
 - Tests: `BearerTokenIT`, `AccessMatrixIT` (with test-only `RoleProbeController` under `/test/roles`), `AuthIT`,
   `PasswordPolicyTest`, `AdminSeederTest`; `support.TestTokens` hand-builds tokens. 161 tests green.
 - Env: `ADMIN_EMAIL`, `ADMIN_PASSWORD` (passed through in docker-compose). `JWT_SECRET` verifies as well as signs.
+
+## Phase 3 (Orders + idempotency)
+
+Decisions (each confirmed with the user):
+
+| Area | Choice |
+|---|---|
+| Endpoints | `POST /api/orders` (CUSTOMER, 201), `POST /api/orders/{id}/status` with `{"status": ...}` for every move including cancel (`CANCELLED`), 200 with the order; `GET /api/orders/{id}` |
+| Order JSON | `id, status, payment_status, total, customer_id, restaurant_id, rider_id (null until assigned), items[{name, quantity, price}], delivery{lat,lng} or null, created_at, updated_at` |
+| Body rules | `restaurant_id` required; `items`, `total` or both (both: total must equal the sum, else 400 on `total`); price and total > 0, at most 2 decimals; quantity 1-100; 1-50 items; name 1-120 chars; total at most 100000.00 |
+| Idempotency-Key | Required: missing or blank 400 `IDEMPOTENCY_KEY_REQUIRED`; over 255 chars or not printable ASCII 400 `VALIDATION_FAILED` on field `Idempotency-Key`. Scoped per customer. Never expires. |
+| Replay | Same key + equivalent body: 201, same body (current state of the order), header `Idempotent-Replayed: true`. Same key + different body: 409 `IDEMPOTENCY_KEY_REUSED`. |
+| Request hash | SHA-256 of the canonical parsed order (restaurant, items in order with cents, total cents, delivery), so formatting, `4.5` vs `4.50` and an omitted vs matching total do not count as a different body |
+| Check order | auth (401/403), key (400), body (400 `MALFORMED_REQUEST` / `VALIDATION_FAILED`), key lookup (replay / 409), restaurant (404 `RESTAURANT_NOT_FOUND`). An invalid body never touches the key table; an unknown restaurant frees the key (rollback). |
+| Visibility | Customer, restaurant and assigned rider of the order, and ADMIN. Anyone else gets 404 `ORDER_NOT_FOUND` (overrides DESIGN's 403 "not owner") so ids cannot be probed. |
+| Transitions | Illegal move, cancel outside the caller's window, or a lost race: 409 `ILLEGAL_TRANSITION`. Legal edge by the wrong role (e.g. a rider cancelling): 403 `FORBIDDEN`. Unpaid accept: 409 `PAYMENT_PENDING` (tests set PAID by SQL until Phase 4). |
+| Cancel windows | Customer: PLACED. Restaurant: PLACED, ACCEPTED. Admin: PLACED, ACCEPTED, READY. Rider: never. |
+
+Layout (`order` module):
+- `OrderStateMachine.plan(role, from, to)` returns a `Transition(from, to, party, requiresPayment)`; pure, no DB.
+- `OrderRepository.compareAndSet`: `UPDATE orders SET status=:to, updated_at=now(), version=version+1 [, ready_at=now()]
+  WHERE id=:id AND status=:from [AND payment_status='PAID'] [AND <customer|restaurant|rider>_id=:actor]`, affected rows
+  checked. On 0 rows `OrderService` re-reads and re-plans, so a lost race is always 409.
+- Create, in one transaction: `INSERT INTO idempotency_keys ... ON CONFLICT DO NOTHING` (PK `(customer_id, key)`),
+  then restaurant check, order, items, `CREATED` event. A loser of the key race waits on the PK, then reads the
+  committed row and compares hashes, so 20 parallel same-key POSTs create one order.
+- `OrderController` reads the create body as bytes and parses/validates it after `@PreAuthorize` and the key check
+  (that is what fixes the check order). `ApiException` gained `errors()` + `validationFailed(...)` / `malformedRequest()`.
+- Events: `OrderStatusChanged(orderId, from, to, at)` on every move, `OrderReady(orderId, restaurantId, readyAt)` on READY;
+  both public, published inside the transaction. `order_events` rows: `CREATED` and `STATUS_CHANGED` with actor role/id.
+- V4: `orders` (status/payment CHECKs, `total_cents`, delivery both-or-neither, `version`, `ready_at`, `assigned_at`,
+  `delay_reason`, index on status, partial index on rider for READY/PICKED_UP), `order_items` (PK `(order_id, position)`;
+  `position` keeps item order), `idempotency_keys` (deferred FK to orders), `order_events`.
+- `RestaurantDirectory.exists(id)` added.
+- Tests: `OrderStateMachineTest` (every role x from x to), `IdempotencyKeyTest`, `NewOrderTest` (hash), `OrderCreateIT`,
+  `OrderTransitionIT` (lifecycle, every illegal pair, cancel matrix, parallel accept, cancel-vs-accept race),
+  `OrderReadIT`; `OrderWorld` test helper. 432 tests green.
