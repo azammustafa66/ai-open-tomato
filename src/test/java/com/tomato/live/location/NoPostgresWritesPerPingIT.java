@@ -4,13 +4,14 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-import com.tomato.live.auth.JwtService;
-import com.tomato.live.auth.UserAccounts;
-import com.tomato.live.common.GeoPoint;
-import com.tomato.live.order.OrderWorld;
+
+import com.tomato.live.auth.service.JwtService;
+import com.tomato.live.auth.service.UserAccounts;
+import com.tomato.live.common.model.GeoPoint;
 import com.tomato.live.order.OrderWorld.Actor;
-import com.tomato.live.restaurant.RestaurantDirectory;
-import com.tomato.live.rider.RiderRegistry;
+import com.tomato.live.order.OrderWorld;
+import com.tomato.live.restaurant.service.RestaurantDirectory;
+import com.tomato.live.rider.service.RiderRegistry;
 import com.tomato.live.support.IntegrationTest;
 import java.util.LinkedHashMap;
 import java.util.List;

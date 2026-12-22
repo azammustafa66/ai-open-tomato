@@ -3,16 +3,17 @@ package com.tomato.live.support;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 
-import com.tomato.live.auth.JwtService;
-import com.tomato.live.auth.UserAccounts;
-import com.tomato.live.common.GeoPoint;
-import com.tomato.live.order.OrderStatus;
-import com.tomato.live.order.OrderWorld;
+
+import com.tomato.live.auth.service.JwtService;
+import com.tomato.live.auth.service.UserAccounts;
+import com.tomato.live.common.model.GeoPoint;
+import com.tomato.live.location.dto.RiderPosition;
+import com.tomato.live.location.repository.RiderLocationStore;
 import com.tomato.live.order.OrderWorld.Actor;
-import com.tomato.live.restaurant.RestaurantDirectory;
-import com.tomato.live.rider.RiderRegistry;
-import com.tomato.live.location.RiderLocationStore;
-import com.tomato.live.location.RiderPosition;
+import com.tomato.live.order.OrderWorld;
+import com.tomato.live.order.model.OrderStatus;
+import com.tomato.live.restaurant.service.RestaurantDirectory;
+import com.tomato.live.rider.service.RiderRegistry;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;

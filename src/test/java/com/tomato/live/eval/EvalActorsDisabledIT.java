@@ -4,6 +4,8 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+
+import com.tomato.live.support.OfflineGeminiConfig;
 import com.tomato.live.support.TestcontainersConfig;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -16,7 +18,7 @@ import org.springframework.test.web.servlet.MockMvc;
 /** Own context (flag off), so it does not use the shared {@code @IntegrationTest} context. */
 @SpringBootTest(properties = {"tomato.eval.enabled=false", "tomato.webhook.secret=whsec_aiopen_r2_test"})
 @AutoConfigureMockMvc
-@Import(TestcontainersConfig.class)
+@Import({TestcontainersConfig.class, OfflineGeminiConfig.class})
 class EvalActorsDisabledIT {
 
     @Autowired MockMvc mvc;

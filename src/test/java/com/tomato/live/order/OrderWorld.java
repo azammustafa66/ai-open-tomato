@@ -1,18 +1,21 @@
 package com.tomato.live.order;
 
-import com.tomato.live.auth.JwtService;
-import com.tomato.live.auth.Role;
-import com.tomato.live.auth.UserAccounts;
-import com.tomato.live.common.GeoPoint;
-import com.tomato.live.restaurant.RestaurantDirectory;
-import com.tomato.live.rider.RiderRegistry;
+import com.tomato.live.auth.model.Role;
+import com.tomato.live.auth.service.JwtService;
+import com.tomato.live.auth.service.UserAccounts;
+import com.tomato.live.common.model.GeoPoint;
+import com.tomato.live.order.model.OrderStatus;
+import com.tomato.live.restaurant.service.RestaurantDirectory;
+import com.tomato.live.rider.service.RiderRegistry;
 import java.util.UUID;
+import lombok.RequiredArgsConstructor;
 import org.springframework.jdbc.core.simple.JdbcClient;
 
 /**
  * Real actors (database rows plus a bearer token) and orders inserted straight into any state, so the
  * order ITs can set up a scenario without walking the whole lifecycle through the API.
  */
+@RequiredArgsConstructor
 public final class OrderWorld {
 
     public static final long SEEDED_TOTAL_CENTS = 1_000;
@@ -25,14 +28,6 @@ public final class OrderWorld {
     private final RestaurantDirectory restaurants;
     private final RiderRegistry riders;
     private final JwtService jwt;
-
-    public OrderWorld(JdbcClient jdbc, UserAccounts users, RestaurantDirectory restaurants, RiderRegistry riders, JwtService jwt) {
-        this.jdbc = jdbc;
-        this.users = users;
-        this.restaurants = restaurants;
-        this.riders = riders;
-        this.jwt = jwt;
-    }
 
     public Actor customer() {
         UUID userId = users.createTokenOnly(Role.CUSTOMER);

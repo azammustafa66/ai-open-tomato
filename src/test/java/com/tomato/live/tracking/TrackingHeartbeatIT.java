@@ -3,6 +3,8 @@ package com.tomato.live.tracking;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
 
+
+import com.tomato.live.tracking.stream.TrackingHub;
 import io.lettuce.core.cluster.api.async.RedisClusterAsyncCommands;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
@@ -83,7 +85,7 @@ class TrackingHeartbeatIT {
 
         try (SseClient stream = SseClient.open(port, orderId, world.customer.bearer())) {
             stream.expect("snapshot");
-            world.move(world.orders.admin(), orderId, com.tomato.live.order.OrderStatus.CANCELLED);
+            world.move(world.orders.admin(), orderId, com.tomato.live.order.model.OrderStatus.CANCELLED);
             stream.expect("status");
             stream.assertEnds();
         }

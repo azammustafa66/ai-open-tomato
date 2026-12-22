@@ -2,8 +2,10 @@ package com.tomato.live.support;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import com.tomato.live.order.OrderStatus;
+
+import com.tomato.live.order.model.OrderStatus;
 import com.tomato.live.support.SupportWorld.Reply;
+import com.tomato.live.support.agent.GroundingCheck;
 import java.util.EnumSet;
 import java.util.Set;
 import java.util.UUID;
@@ -16,7 +18,7 @@ import org.springframework.context.ApplicationContext;
 import org.springframework.test.web.servlet.MockMvc;
 import tools.jackson.databind.JsonNode;
 
-/** No GEMINI_API_KEY in tests: every answer comes from the rules fallback and must agree with the order API. */
+/** Tests run with OfflineGeminiConfig (every model call fails): every answer comes from the rules fallback and must agree with the order API. */
 @IntegrationTest
 class SupportFallbackIT {
 

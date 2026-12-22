@@ -4,12 +4,13 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-import com.tomato.live.common.GeoPoint;
-import com.tomato.live.location.RiderLocationStore;
-import com.tomato.live.location.RiderPosition;
-import com.tomato.live.order.OrderStatus;
-import com.tomato.live.order.OrderWorld;
+
+import com.tomato.live.common.model.GeoPoint;
+import com.tomato.live.location.dto.RiderPosition;
+import com.tomato.live.location.repository.RiderLocationStore;
 import com.tomato.live.order.OrderWorld.Actor;
+import com.tomato.live.order.OrderWorld;
+import com.tomato.live.order.model.OrderStatus;
 import java.time.Clock;
 import java.time.Duration;
 import java.util.List;

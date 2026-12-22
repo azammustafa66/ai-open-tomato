@@ -2,8 +2,15 @@
 
 Backend for a food-delivery platform: orders with idempotent creation, a signed payment webhook, live rider
 locations, background dispatch with 30 s offers, SSE tracking with ETA, and AI support grounded in the database.
-Java 21, Spring Boot 4, Postgres 16, Redis 7, Flyway, Spring Modulith. Brief: `SPEC.md`; design: `docs/DESIGN.md`;
-running state and decisions: `HANDOFF.md`.
+Java 21, Spring Boot 4, Postgres 16, Redis 7, Flyway, Spring Modulith, Spring AI (Gemini).
+
+| Document | What it covers |
+|---|---|
+| `README.md` | Running it, the API, configuration, tests, simulator |
+| [`ARCHITECTURE.md`](ARCHITECTURE.md) | Modules, request flow, dispatch queue and CAS SQL, Redis, SSE, webhook, AI, schema, testing, deployment |
+| `SPEC.md` | The brief |
+| `docs/DESIGN.md` | The original design and phase plan |
+| `HANDOFF.md` | Running state and the decisions taken in each phase |
 
 ## Quick start
 
@@ -13,10 +20,12 @@ curl -s localhost:8080/actuator/health          # {"status":"UP",...}
 open http://localhost:8080/docs                 # Swagger UI; OpenAPI JSON at /docs/api
 ```
 
-`TOMATO_WEBHOOK_SECRET` is required (the app will not start without it). If host port 5432/6379/8080 is taken, set
-`POSTGRES_HOST_PORT`, `REDIS_HOST_PORT` or `APP_HOST_PORT`. Compose also reads a local `.env` (gitignored).
+`TOMATO_WEBHOOK_SECRET` and `GEMINI_API_KEY` are required (the app will not start without them; put the key in
+a local `.env`, which is gitignored). If host port 5432/6379/8080 is taken, set
+`POSTGRES_HOST_PORT`, `REDIS_HOST_PORT` or `APP_HOST_PORT`. Compose reads the local `.env` itself.
 
-Run locally instead: `docker compose up -d postgres redis`, then `TOMATO_WEBHOOK_SECRET=... ./gradlew bootRun`.
+Run locally instead: `docker compose up -d postgres redis`, then
+`TOMATO_WEBHOOK_SECRET=... GEMINI_API_KEY=... ./gradlew bootRun`.
 
 ## Endpoints
 
@@ -89,11 +98,12 @@ curl -s localhost:8080/api/payments/webhook -H 'Content-Type: application/json' 
 
 `POST /api/support/ask {"order_id","question"}` answers questions like "where is my order?" or "why is it late?".
 
-- With `GEMINI_API_KEY`: Gemini (`GEMINI_MODEL`) answers using tool calls (`get_order_status`,
+- Gemini (`GEMINI_MODEL`, key `GEMINI_API_KEY`, required) answers using tool calls (`get_order_status`,
   `get_order_timeline`, `get_rider_eta`, `get_delay_reason`) bound to that one order, so every fact comes from the
   database. The answer is checked against the tools' status; a blank, ungrounded, failed or slow (20 s, `TOMATO_SUPPORT_GEMINI_TIMEOUT`) answer falls
   back to the rules. `source` is `gemini`.
-- Without a key: a rule-based answer from the same facts (`source` = `rules`). Tests and grading work either way.
+- The rules fallback gives a rule-based answer from the same facts (`source` = `rules`). Tests use a dummy key
+  and a model that always fails (`OfflineGeminiConfig`), so they never call Google and always get the rules.
 
 `facts` always holds what the tools returned, so it matches `GET /api/orders/{id}`. Delay reasons
 (`PAYMENT_PENDING`, `KITCHEN_DELAY`, `NO_RIDER_AVAILABLE`, `RIDER_DELAYED`, `ON_TIME`) are classified every 30 s and
@@ -115,7 +125,7 @@ on each question; ADMIN sees late orders in `GET /api/ops/delays`.
 | `OFFER_TTL_SECONDS` | `30` | Offer lifetime before it expires and goes to the next rider |
 | `DISPATCH_WORKERS` | `8` | Background dispatch worker threads |
 | `AVG_SPEED_KMH` | `20` | Speed used for ETA |
-| `GEMINI_API_KEY` | unset | Turns on Gemini for support; unset means rules only |
+| `GEMINI_API_KEY` | required | Gemini key for support answers; the app does not start without it |
 | `GEMINI_MODEL` | `gemini-3.5-flash-lite` | Gemini model |
 | `SUPPORT_SWEEP_ENABLED` | `true` | Runs the 30 s delay classifier sweep |
 | `POSTGRES_HOST_PORT` / `REDIS_HOST_PORT` / `APP_HOST_PORT` | `5432` / `6379` / `8080` | Compose host ports only |
@@ -157,21 +167,50 @@ Flags: `--base-url` (default `http://localhost:8080`), `--orders` (200), `--ride
 gives the same positions, routes, ignores and pauses. Wait at least `RIDER_OFFLINE_SECONDS` (60 s) between
 back-to-back runs: the previous run's riders stay online that long and would be sent offers nobody answers.
 
-## Architecture
+## Project structure
 
-One Spring Modulith application with enforced module boundaries: `common` (errors, geo, money), `auth` (JWT,
-roles), `order` (state machine, idempotency), `payment` (webhook), `rider` and `restaurant` (registries, capacity),
-`location` (Redis pings, offline sweeper, nearby search), `dispatch` (queue, workers, offers), `tracking` (SSE,
-ETA), `support` (AI and delay classification), `eval` (test hook).
+```
+src/main/java/com/tomato/live/
+  common/      error format, geo and money types, clock, OpenAPI config (open module)
+  auth/        register/login, JWT, roles, security chain
+  restaurant/  restaurant directory
+  rider/       rider registry and capacity
+  order/       orders, idempotency, state machine, timeline
+  payment/     signed webhook
+  location/    Redis pings, offline sweeper, nearby search
+  dispatch/    job queue, workers, offers, accept
+  tracking/    SSE hub and ETA
+  support/     AI answers, delay classification, ops delays
+  eval/        SPEC test hook (only with TOMATO_EVAL_ENABLED=true)
+src/main/resources/
+  application.yml         every setting, with env-var overrides
+  db/migration/V1..V7     Flyway schema
+src/test/java/...         unit tests, *IT integration tests (Testcontainers), ModularityTest
+simulator/                Python load/consistency simulator (run.sh, simulate.py, tomato_sim/, tests/)
+Dockerfile, docker-compose.yml, lombok.config
+```
 
-- **Queue, not request**: READY inserts a `dispatch_jobs` row in the same transaction. `DISPATCH_WORKERS` threads
-  claim due jobs with `FOR UPDATE SKIP LOCKED` (15 s lease); offer timeouts are job rows too. Dispatch never runs in
-  an HTTP request.
+Each module is split into layer subpackages (`controller`, `service`, `repository`, `dto`, `model`, `event`,
+`config`, and `security`, `listener`, `stream`, `agent`, `validation`, `util` where needed). Only types marked
+`@NamedInterface("api")` may be used from another module; `ModularityTest` fails the build otherwise. Lombok
+generates constructors, loggers and simple accessors.
+
+## Architecture in brief
+
+The full picture, with diagrams and SQL, is in [`ARCHITECTURE.md`](ARCHITECTURE.md).
+
+- **Modular monolith**: one Spring Boot app, Spring Modulith modules with no dependency cycles. `order` never
+  depends on `dispatch`: dispatch reacts to order events inside the same transaction.
+- **Queue, not request**: READY inserts a `dispatch_jobs` row in the same transaction. `DISPATCH_WORKERS` virtual
+  threads claim due jobs with `FOR UPDATE SKIP LOCKED` (15 s lease); offer timeouts are job rows too. Dispatch never
+  runs in an HTTP request.
 - **CAS everywhere**: every state change is `UPDATE ... WHERE <expected state>` with the affected rows checked.
   Capacity is reserved at offer creation with `UPDATE riders SET load = load + 1 WHERE id = ? AND load < capacity`;
   accept and expire both CAS on `state = 'PENDING'` and `expires_at` (DB clock), so exactly one wins and a late
   accept is 409. Partial unique indexes (one pending, one accepted offer per order) and `CHECK (load BETWEEN 0 AND
   capacity)` are backstops.
-- **Redis keys**: `riders:geo` (GEOADD positions), `riders:last_seen` (ZSET, epoch ms; offline after 60 s),
-  `rider:{id}:active_orders` (SET), `order:{id}:track` (HASH for ETA), `order:{id}:eta` (LIST, last 5 ETAs);
-  pub/sub channels `rider-loc` and `order:{id}` (SSE fan-out across instances). A ping never writes Postgres.
+- **Redis for hot state**: `riders:geo`, `riders:last_seen` (offline after 60 s), `rider:{id}:active_orders`,
+  `order:{id}:track`, `order:{id}:eta`; pub/sub `rider-loc` and `order:{id}` (SSE fan-out across instances). A ping
+  never writes Postgres.
+- **Grounded AI**: Gemini answers only through tools scoped to one order; a grounding check and a rules fallback
+  mean the answer always matches the database.

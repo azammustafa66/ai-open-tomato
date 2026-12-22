@@ -2,10 +2,22 @@ package com.tomato.live.support;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import com.tomato.live.auth.CurrentActor;
-import com.tomato.live.auth.Role;
-import com.tomato.live.order.OrderStatus;
-import com.tomato.live.order.OrderTracking;
+
+import com.tomato.live.auth.dto.CurrentActor;
+import com.tomato.live.auth.model.Role;
+import com.tomato.live.order.model.OrderStatus;
+import com.tomato.live.order.service.OrderTracking;
+import com.tomato.live.support.agent.AnswerTemplates;
+import com.tomato.live.support.agent.FallbackSupportAgent;
+import com.tomato.live.support.agent.GeminiSupportAgent;
+import com.tomato.live.support.agent.GroundingCheck;
+import com.tomato.live.support.agent.SupportToolsFactory;
+import com.tomato.live.support.dto.AskRequest;
+import com.tomato.live.support.dto.SupportAnswer;
+import com.tomato.live.support.model.DelayReason;
+import com.tomato.live.support.model.Intent;
+import com.tomato.live.support.service.IntentClassifier;
+import com.tomato.live.support.service.SupportService;
 import java.time.Duration;
 import java.util.List;
 import java.util.Map;
@@ -50,7 +62,7 @@ class GeminiSupportIT {
 
     private SupportService serviceWith(ScriptedChatModel model, Duration timeout) {
         return new SupportService(orders, tools, new IntentClassifier(), fallback, grounding,
-                java.util.Optional.of(new GeminiSupportAgent(model, timeout)));
+                new GeminiSupportAgent(model, timeout));
     }
 
     private SupportAnswer ask(ScriptedChatModel model, UUID orderId, String question) {
@@ -190,7 +202,7 @@ class GeminiSupportIT {
 
         org.assertj.core.api.Assertions.assertThatThrownBy(() -> serviceWith(model, TIMEOUT)
                         .ask(stranger, new AskRequest(orderId, "where?")))
-                .isInstanceOf(com.tomato.live.common.ApiException.class)
+                .isInstanceOf(com.tomato.live.common.exception.ApiException.class)
                 .hasMessage("No such order");
         assertThat(model.systemPrompts).isEmpty();
     }

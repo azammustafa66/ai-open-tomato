@@ -7,7 +7,11 @@ import static com.tomato.live.location.LocationFixtures.placeRider;
 import static com.tomato.live.location.LocationFixtures.randomCenter;
 import static org.assertj.core.api.Assertions.assertThat;
 
-import com.tomato.live.common.GeoPoint;
+
+import com.tomato.live.common.model.GeoPoint;
+import com.tomato.live.location.config.LocationProperties;
+import com.tomato.live.location.repository.RiderLocationStore;
+import com.tomato.live.location.service.OfflineSweeper;
 import com.tomato.live.support.IntegrationTest;
 import java.time.Duration;
 import java.util.UUID;

@@ -11,15 +11,14 @@ spring:
       url: ${REDIS_URL:redis://localhost:6379}
   jackson:
     property-naming-strategy: SNAKE_CASE
-  autoconfigure:
-    # The Google GenAI starter's auto-configurations refuse to start without a key; SupportConfig builds the
-    # Gemini chat model itself, only when GEMINI_API_KEY is set.
-    exclude:
-      - org.springframework.ai.model.google.genai.autoconfigure.chat.GoogleGenAiChatAutoConfiguration
-      - org.springframework.ai.model.google.genai.autoconfigure.embedding.GoogleGenAiEmbeddingConnectionAutoConfiguration
-      - org.springframework.ai.model.google.genai.autoconfigure.embedding.GoogleGenAiTextEmbeddingAutoConfiguration
-      - org.springframework.ai.model.google.genai.autoconfigure.image.GoogleGenAiImageConnectionAutoConfiguration
-      - org.springframework.ai.model.google.genai.autoconfigure.image.GoogleGenAiImageAutoConfiguration
+  ai:
+    google:
+      genai:
+        # Required: startup fails without GEMINI_API_KEY.
+        api-key: ${GEMINI_API_KEY}
+        chat:
+          model: ${GEMINI_MODEL:gemini-3.5-flash-lite}
+          temperature: 0.0
 
 server:
   error:
@@ -83,8 +82,5 @@ tomato:
     sweep-batch: 500
     late-orders-limit: 500
     gemini:
-      # Optional. Without a key every support answer comes from the rules fallback.
-      api-key: ${GEMINI_API_KEY}
-      model: ${GEMINI_MODEL:gemini-3.5-flash-lite}
-      # Past this the rules answer instead.
+      # Past this the rules answer instead (also on a model error or an ungrounded answer).
       timeout: 20s

@@ -25,7 +25,7 @@ import org.springframework.context.annotation.Import;
         "tomato.admin.email=" + IntegrationTest.ADMIN_EMAIL,
         "tomato.admin.password=" + IntegrationTest.ADMIN_PASSWORD})
 @AutoConfigureMockMvc
-@Import(TestcontainersConfig.class)
+@Import({TestcontainersConfig.class, OfflineGeminiConfig.class})
 public @interface IntegrationTest {
 
     String ADMIN_EMAIL = "admin@tomato.test";

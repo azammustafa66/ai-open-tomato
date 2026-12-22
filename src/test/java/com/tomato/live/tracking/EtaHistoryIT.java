@@ -3,10 +3,12 @@ package com.tomato.live.tracking;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
 
-import com.tomato.live.common.GeoPoint;
-import com.tomato.live.order.OrderStatus;
-import com.tomato.live.order.OrderTracking;
+
+import com.tomato.live.common.model.GeoPoint;
 import com.tomato.live.order.OrderWorld.Actor;
+import com.tomato.live.order.model.OrderStatus;
+import com.tomato.live.order.service.OrderTracking;
+import com.tomato.live.tracking.service.OrderEta;
 import java.time.Duration;
 import java.util.List;
 import java.util.UUID;

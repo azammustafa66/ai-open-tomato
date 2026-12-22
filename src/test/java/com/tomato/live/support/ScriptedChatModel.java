@@ -6,8 +6,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.function.Function;
-import org.springframework.ai.chat.messages.AssistantMessage;
 import org.springframework.ai.chat.messages.AssistantMessage.ToolCall;
+import org.springframework.ai.chat.messages.AssistantMessage;
 import org.springframework.ai.chat.messages.Message;
 import org.springframework.ai.chat.messages.ToolResponseMessage;
 import org.springframework.ai.chat.model.ChatModel;
@@ -21,12 +21,12 @@ import org.springframework.ai.model.tool.ToolCallingChatOptions;
  * A stand-in for Gemini: on the first turn it asks for {@code toolsToCall}, and once their results come back it
  * answers with {@code answer} applied to them (tool name to JSON result). Records what it was offered and given.
  */
-final class ScriptedChatModel implements ChatModel {
+public final class ScriptedChatModel implements ChatModel {
 
-    final List<String> offeredTools = new CopyOnWriteArrayList<>();
-    final List<String> executedTools = new CopyOnWriteArrayList<>();
-    final List<String> systemPrompts = new CopyOnWriteArrayList<>();
-    final Map<String, String> toolResults = new java.util.concurrent.ConcurrentHashMap<>();
+    public final List<String> offeredTools = new CopyOnWriteArrayList<>();
+    public final List<String> executedTools = new CopyOnWriteArrayList<>();
+    public final List<String> systemPrompts = new CopyOnWriteArrayList<>();
+    public final Map<String, String> toolResults = new java.util.concurrent.ConcurrentHashMap<>();
 
     private final List<String> toolsToCall;
     private final Function<Map<String, String>, String> answer;
@@ -41,19 +41,19 @@ final class ScriptedChatModel implements ChatModel {
         this.delay = delay;
     }
 
-    static ScriptedChatModel calling(List<String> tools, Function<Map<String, String>, String> answer) {
+    public static ScriptedChatModel calling(List<String> tools, Function<Map<String, String>, String> answer) {
         return new ScriptedChatModel(tools, answer, null, Duration.ZERO);
     }
 
-    static ScriptedChatModel answering(String text) {
+    public static ScriptedChatModel answering(String text) {
         return calling(List.of(), results -> text);
     }
 
-    static ScriptedChatModel failing(RuntimeException failure) {
+    public static ScriptedChatModel failing(RuntimeException failure) {
         return new ScriptedChatModel(List.of(), results -> "unused", failure, Duration.ZERO);
     }
 
-    static ScriptedChatModel slow(Duration delay) {
+    public static ScriptedChatModel slow(Duration delay) {
         return new ScriptedChatModel(List.of(), results -> "Your order is on its way.", null, delay);
     }
 
