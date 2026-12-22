@@ -1,5 +1,6 @@
 plugins {
     java
+    jacoco
     id("org.springframework.boot") version "4.1.4"
     id("io.spring.dependency-management") version "1.1.7"
 }
@@ -58,4 +59,43 @@ dependencies {
 
 tasks.withType<Test> {
     useJUnitPlatform()
+}
+
+// Coverage gate (Phase 9): `./gradlew check` fails below 80% line coverage. Exclude only code with no
+// logic; every exclusion is listed in HANDOFF.md > Phase 9. Never lower the threshold.
+val coverageExclusions = listOf(
+    "com/tomato/live/TomatoLiveApplication.class",
+)
+
+val minimumLineCoverage = "0.80".toBigDecimal()
+
+tasks.test {
+    finalizedBy(tasks.jacocoTestReport)
+}
+
+tasks.jacocoTestReport {
+    dependsOn(tasks.test)
+    classDirectories.setFrom(files(classDirectories.files.map { fileTree(it) { exclude(coverageExclusions) } }))
+    reports {
+        xml.required = true
+        html.required = true
+    }
+}
+
+tasks.jacocoTestCoverageVerification {
+    dependsOn(tasks.test)
+    classDirectories.setFrom(files(classDirectories.files.map { fileTree(it) { exclude(coverageExclusions) } }))
+    violationRules {
+        rule {
+            limit {
+                counter = "LINE"
+                value = "COVEREDRATIO"
+                minimum = minimumLineCoverage
+            }
+        }
+    }
+}
+
+tasks.check {
+    dependsOn(tasks.jacocoTestCoverageVerification)
 }

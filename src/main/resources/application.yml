@@ -84,7 +84,7 @@ tomato:
     late-orders-limit: 500
     gemini:
       # Optional. Without a key every support answer comes from the rules fallback.
-      api-key: ${GEMINI_API_KEY:}
-      model: ${GEMINI_MODEL:gemini-2.5-flash}
+      api-key: ${GEMINI_API_KEY}
+      model: ${GEMINI_MODEL:gemini-3.5-flash-lite}
       # Past this the rules answer instead.
       timeout: 8s

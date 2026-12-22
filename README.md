@@ -1,0 +1,177 @@
+# Tomato Live
+
+Backend for a food-delivery platform: orders with idempotent creation, a signed payment webhook, live rider
+locations, background dispatch with 30 s offers, SSE tracking with ETA, and AI support grounded in the database.
+Java 21, Spring Boot 4, Postgres 16, Redis 7, Flyway, Spring Modulith. Brief: `SPEC.md`; design: `docs/DESIGN.md`;
+running state and decisions: `HANDOFF.md`.
+
+## Quick start
+
+```bash
+TOMATO_WEBHOOK_SECRET=whsec_aiopen_r2_test TOMATO_EVAL_ENABLED=true docker compose up -d --build
+curl -s localhost:8080/actuator/health          # {"status":"UP",...}
+open http://localhost:8080/docs                 # Swagger UI; OpenAPI JSON at /docs/api
+```
+
+`TOMATO_WEBHOOK_SECRET` is required (the app will not start without it). If host port 5432/6379/8080 is taken, set
+`POSTGRES_HOST_PORT`, `REDIS_HOST_PORT` or `APP_HOST_PORT`. Compose also reads a local `.env` (gitignored).
+
+Run locally instead: `docker compose up -d postgres redis`, then `TOMATO_WEBHOOK_SECRET=... ./gradlew bootRun`.
+
+## Endpoints
+
+Every endpoint needs `Authorization: Bearer <jwt>` unless marked open. Roles: CUSTOMER, RESTAURANT, RIDER, ADMIN
+(ADMIN is not a superuser; it is listed where it is allowed). The full request/response schemas are in `/docs`.
+
+| Endpoint | Who | Success | Errors (besides 401 `UNAUTHORIZED`, 400 `MALFORMED_REQUEST` / `VALIDATION_FAILED`) |
+|---|---|---|---|
+| `POST /api/auth/register` | open; CUSTOMER, RESTAURANT (`name`, `location`), RIDER (`capacity`) | 201 token | 409 `EMAIL_TAKEN` |
+| `POST /api/auth/login` | open | 200 token | 401 `INVALID_CREDENTIALS` |
+| `GET /api/auth/me` | any role | 200 `{user_id, role, actor_id}` | |
+| `POST /api/orders` + header `Idempotency-Key` | CUSTOMER | 201 order (a replay is 201 with `Idempotent-Replayed: true`) | 400 `IDEMPOTENCY_KEY_REQUIRED`, 409 `IDEMPOTENCY_KEY_REUSED`, 404 `RESTAURANT_NOT_FOUND`, 403 `FORBIDDEN` |
+| `GET /api/orders/{id}` | the order's customer, restaurant, assigned rider; ADMIN | 200 order | 404 `ORDER_NOT_FOUND` (also for anyone else) |
+| `POST /api/orders/{id}/status` `{"status": ...}` | restaurant: ACCEPTED, READY; rider: PICKED_UP, DELIVERED; cancel (`CANCELLED`): customer in PLACED, restaurant in PLACED/ACCEPTED, ADMIN before PICKED_UP | 200 order | 409 `ILLEGAL_TRANSITION`, 409 `PAYMENT_PENDING` (accept before paid), 403 `FORBIDDEN`, 404 `ORDER_NOT_FOUND` |
+| `GET /api/orders/{id}/track` (SSE) | the order's customer; ADMIN | `text/event-stream` | 404 `ORDER_NOT_FOUND` |
+| `POST /api/riders/{id}/location` `{lat, lng}` | RIDER, own id | 204 | 403 `FORBIDDEN` |
+| `GET /api/riders/{id}/offers` | RIDER, own id | 200 `{"offers":[{offer_id, order_id}]}` (pending, oldest first) | 403 `FORBIDDEN` |
+| `POST /api/riders/{id}/offers/{offerId}/accept` | RIDER, own id | 200 `{offer_id, order_id, state:"ACCEPTED"}` | 409 `OFFER_NOT_PENDING` (late, duplicate or lost race), 404 `OFFER_NOT_FOUND`, 403 `FORBIDDEN` |
+| `POST /api/payments/webhook` + header `X-Signature` | open (signed) | 200 `{event_id, outcome}` | 401 `INVALID_SIGNATURE`, 409 `DUPLICATE_EVENT` |
+| `POST /api/support/ask` `{order_id, question}` | the order's customer; ADMIN | 200 `{answer, intent, facts, source}` | 404 `ORDER_NOT_FOUND` |
+| `GET /api/ops/delays` | ADMIN | 200 late orders grouped by reason | 403 `FORBIDDEN` |
+| `POST /api/eval/actors` | open; only with `TOMATO_EVAL_ENABLED=true` (else 404) | 200 `{riders:[{id,token,capacity}], restaurants:[{id,token}], customers:[{id,token}]}` | |
+
+Order lifecycle: `PLACED -> ACCEPTED -> READY -> PICKED_UP -> DELIVERED`, or `CANCELLED`. The restaurant can accept
+only after the payment webhook marked the order PAID. READY enqueues dispatch; the rider is assigned when they accept.
+
+Error format, on every endpoint, including 401/403 and framework errors (RFC 9457 ProblemDetail plus `code`):
+
+```json
+{"title":"Conflict","status":409,"detail":"Offer is no longer pending","code":"OFFER_NOT_PENDING",
+ "errors":[{"field":"...","message":"..."}]}
+```
+
+`errors` lists field problems for `VALIDATION_FAILED`. A 500 is `INTERNAL_ERROR` with a generic detail.
+
+## Live tracking (SSE)
+
+`curl -N -H "Authorization: Bearer $CUSTOMER" localhost:8080/api/orders/$ORDER/track`
+
+| Event | Data (snake_case JSON) |
+|---|---|
+| `snapshot` | `{order_id, status, rider_id, rider:{lat,lng}, eta_seconds, at}`: sent once on connect |
+| `status` | `{order_id, status, previous_status, rider_id, at}`: every status change; assignment is READY to READY with `rider_id` set |
+| `location` | `{order_id, rider_id, lat, lng, eta_seconds, at}`: every ping of the assigned rider |
+
+`rider_id`, `rider` and `eta_seconds` can be null. A `:heartbeat` comment comes every 15 s. A terminal status
+(DELIVERED, CANCELLED) ends the stream; the server also closes it after 30 minutes. There is no resume: on reconnect
+the client gets a fresh `snapshot`. ETA = haversine distance / `AVG_SPEED_KMH` + 60 s.
+
+## Payment webhook signature
+
+```
+X-Signature: t=<unix seconds>,v1=<hex HMAC-SHA256(TOMATO_WEBHOOK_SECRET, "<t>." + raw request body bytes)>
+body: {"id":"evt_123","type":"payment.succeeded","data":{"order_id":"<uuid>","amount":12.50}}
+```
+
+The HMAC is over the exact bytes sent (no JSON re-serialisation), compared in constant time; `t` must be within
+5 minutes of the server clock. A bad or stale signature is 401 `INVALID_SIGNATURE`; the same event `id` a second
+time is 409 `DUPLICATE_EVENT`. `payment.succeeded` marks the order PAID only when `amount` equals its total; other
+outcomes (`AMOUNT_MISMATCH`, `UNKNOWN_ORDER`, `ALREADY_PAID`, `ORDER_CANCELLED`, `IGNORED_TYPE`) are stored and
+answered 200 without changing the order.
+
+```bash
+body='{"id":"evt_1","type":"payment.succeeded","data":{"order_id":"'$ORDER'","amount":12.50}}'
+t=$(date +%s); sig=$(printf '%s' "$t.$body" | openssl dgst -sha256 -hmac "$TOMATO_WEBHOOK_SECRET" -hex | sed 's/^.* //')
+curl -s localhost:8080/api/payments/webhook -H 'Content-Type: application/json' -H "X-Signature: t=$t,v1=$sig" -d "$body"
+```
+
+## AI support
+
+`POST /api/support/ask {"order_id","question"}` answers questions like "where is my order?" or "why is it late?".
+
+- With `GEMINI_API_KEY`: Gemini (`GEMINI_MODEL`) answers using tool calls (`get_order_status`,
+  `get_order_timeline`, `get_rider_eta`, `get_delay_reason`) bound to that one order, so every fact comes from the
+  database. The answer is checked against the tools' status; a blank, ungrounded, failed or slow (8 s) answer falls
+  back to the rules. `source` is `gemini`.
+- Without a key: a rule-based answer from the same facts (`source` = `rules`). Tests and grading work either way.
+
+`facts` always holds what the tools returned, so it matches `GET /api/orders/{id}`. Delay reasons
+(`PAYMENT_PENDING`, `KITCHEN_DELAY`, `NO_RIDER_AVAILABLE`, `RIDER_DELAYED`, `ON_TIME`) are classified every 30 s and
+on each question; ADMIN sees late orders in `GET /api/ops/delays`.
+
+## Environment variables
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `TOMATO_WEBHOOK_SECRET` | none, required | Payment webhook HMAC secret (evaluation: `whsec_aiopen_r2_test`) |
+| `TOMATO_EVAL_ENABLED` | `false` | Enables `POST /api/eval/actors` |
+| `DB_URL` / `DB_USER` / `DB_PASSWORD` | `jdbc:postgresql://localhost:5432/tomato` / `tomato` / `tomato` | Postgres (compose points them at its own service) |
+| `REDIS_URL` | `redis://localhost:6379` | Redis |
+| `JWT_SECRET` | dev-only value; at least 32 bytes | HS256 signing and verification key: set it outside dev |
+| `JWT_TTL` | `24h` | Token lifetime |
+| `ADMIN_EMAIL` / `ADMIN_PASSWORD` | unset (no admin) | Seeds one ADMIN if the email is absent; set both or neither |
+| `RIDER_OFFLINE_SECONDS` | `60` | A rider with no ping for this long is offline |
+| `DISPATCH_RADIUS_KM` | `5` | Rider search radius around the restaurant |
+| `OFFER_TTL_SECONDS` | `30` | Offer lifetime before it expires and goes to the next rider |
+| `DISPATCH_WORKERS` | `8` | Background dispatch worker threads |
+| `AVG_SPEED_KMH` | `20` | Speed used for ETA |
+| `GEMINI_API_KEY` | unset | Turns on Gemini for support; unset means rules only |
+| `GEMINI_MODEL` | `gemini-3.5-flash-lite` | Gemini model |
+| `SUPPORT_SWEEP_ENABLED` | `true` | Runs the 30 s delay classifier sweep |
+| `POSTGRES_HOST_PORT` / `REDIS_HOST_PORT` / `APP_HOST_PORT` | `5432` / `6379` / `8080` | Compose host ports only |
+
+## Tests and coverage
+
+```bash
+./gradlew test     # unit + integration tests (needs Docker: Testcontainers starts postgres:16 and redis:7)
+./gradlew check    # tests + JaCoCo gate: fails below 80% line coverage
+```
+
+Reports: `build/reports/tests/test/index.html`, `build/reports/jacoco/test/html/index.html`. The only class left out
+of coverage is `TomatoLiveApplication` (the `main` method). `ModularityTest` checks module boundaries;
+`DispatchRaceIT` hammers dispatch with parallel workers and accepts; `NoPostgresWritesPerPingIT` proves pings never
+write Postgres.
+
+## Simulator
+
+`simulator/` drives the running app through the public API and the SPEC.md test hooks only (`POST /api/eval/actors`,
+`GET /api/riders/{id}/offers`, signed webhook): riders (capacity 2) ping every 5 s while driving to the restaurant and
+then the customer; customers order with unique `Idempotency-Key`s; each order is paid by a signed webhook, accepted
+and set READY by its restaurant; riders poll offers and accept, ignoring 10% so the 30 s timeouts fire; then pick up
+and deliver. At the end it checks real state and exits 0 only if there were no double assignments, no capacity
+overflows and every order is DELIVERED (`GET /api/orders/{id}` agrees), printing total time and p50/p95 of
+order-to-assigned and order-to-delivered.
+
+```bash
+simulator/run.sh --orders 300 --riders 100       # docker compose up -d --build app, wait for health, simulate
+# or against a running app (Python 3.12):
+pip install -r simulator/requirements.txt
+cd simulator && python simulate.py --orders 300 --riders 100
+cd simulator && python -m pytest                 # simulator self-tests
+```
+
+Flags: `--base-url` (default `http://localhost:8080`), `--orders` (200), `--riders` (100), `--ping-interval` (5 s),
+`--ignore-rate` (0.1), `--seed` (42), `--timeout` (300 s), plus `--rider-speed` (120 m/s, time-compressed),
+`--rider-capacity` (2), `--restaurants` (20), `--customers` (50). The webhook secret comes from
+`TOMATO_WEBHOOK_SECRET` (default `whsec_aiopen_r2_test`); the app needs `TOMATO_EVAL_ENABLED=true`. The same seed
+gives the same positions, routes, ignores and pauses. Wait at least `RIDER_OFFLINE_SECONDS` (60 s) between
+back-to-back runs: the previous run's riders stay online that long and would be sent offers nobody answers.
+
+## Architecture
+
+One Spring Modulith application with enforced module boundaries: `common` (errors, geo, money), `auth` (JWT,
+roles), `order` (state machine, idempotency), `payment` (webhook), `rider` and `restaurant` (registries, capacity),
+`location` (Redis pings, offline sweeper, nearby search), `dispatch` (queue, workers, offers), `tracking` (SSE,
+ETA), `support` (AI and delay classification), `eval` (test hook).
+
+- **Queue, not request**: READY inserts a `dispatch_jobs` row in the same transaction. `DISPATCH_WORKERS` threads
+  claim due jobs with `FOR UPDATE SKIP LOCKED` (15 s lease); offer timeouts are job rows too. Dispatch never runs in
+  an HTTP request.
+- **CAS everywhere**: every state change is `UPDATE ... WHERE <expected state>` with the affected rows checked.
+  Capacity is reserved at offer creation with `UPDATE riders SET load = load + 1 WHERE id = ? AND load < capacity`;
+  accept and expire both CAS on `state = 'PENDING'` and `expires_at` (DB clock), so exactly one wins and a late
+  accept is 409. Partial unique indexes (one pending, one accepted offer per order) and `CHECK (load BETWEEN 0 AND
+  capacity)` are backstops.
+- **Redis keys**: `riders:geo` (GEOADD positions), `riders:last_seen` (ZSET, epoch ms; offline after 60 s),
+  `rider:{id}:active_orders` (SET), `order:{id}:track` (HASH for ETA), `order:{id}:eta` (LIST, last 5 ETAs);
+  pub/sub channels `rider-loc` and `order:{id}` (SSE fan-out across instances). A ping never writes Postgres.

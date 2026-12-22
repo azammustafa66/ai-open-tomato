@@ -39,6 +39,19 @@ class WebhookSignatureVerifierTest {
         return e;
     }
 
+    /**
+     * Fixed vector shared with simulator/tests/test_signing.py (computed independently with
+     * {@code openssl dgst -sha256 -hmac}), so the simulator and the server cannot drift apart.
+     */
+    static final String KNOWN_VECTOR_HEX = "addcbf3aa09565b46ad700e83a0f34be309fb728150121484d7bae545527c8b2";
+
+    @Test
+    void acceptsTheKnownVectorSharedWithTheSimulator() {
+        assertThat(WebhookSigner.hex(TEST_SECRET, NOW, BODY)).isEqualTo(KNOWN_VECTOR_HEX);
+        assertThatCode(() -> verifier.verify("t=" + NOW + ",v1=" + KNOWN_VECTOR_HEX, BODY))
+                .doesNotThrowAnyException();
+    }
+
     @Test
     void acceptsAFreshCorrectSignature() {
         assertThatCode(() -> verifier.verify(signed(NOW), BODY)).doesNotThrowAnyException();
