@@ -14,11 +14,12 @@ Full brief: `SPEC.md`. Rules: `AGENTS.md`.
 | Phase 4 | Payments webhook: V5 `payment_events`, `WebhookSignatureVerifier`, `POST /api/payments/webhook`, `OrderPayments.markPaid` CAS | Done |
 | Phase 5 | Rider locations: `POST /api/riders/{id}/location`, `OfflineSweeper`, `NearbyRiders`, `RiderLocationUpdated` + `PUBLISH rider-loc` | Done |
 | Phase 6 | Dispatch: V6 `offers` + `dispatch_jobs`, `DispatchWorker` (SKIP LOCKED), offers with 30 s TTL, accept, capacity release | Done |
+| Phase 7 | Tracking: `GET /api/orders/{id}/track` (SSE), snapshot/status/location events, ETA, Redis pub/sub fan-out per order | Done |
 | M1 | Auth and roles (JWT), validation, one error format | Auth and roles done (Phase 2); validation grows per endpoint |
 | M2 | Order state machine, idempotent order creation | Done (Phase 3) |
 | M3 | Rider locations (Redis GEO + last-seen), 60 s offline | Done (Phase 5) |
 | M4 | Dispatch: nearest rider, 30 s offers, safe under parallel dispatch | Done (Phase 6) |
-| M5 | Live tracking (SSE) with ETA | Not started |
+| M5 | Live tracking (SSE) with ETA | Done (Phase 7) |
 | M6 | Payments: signed webhook, idempotent, accept only after payment | Done (Phase 4) |
 | M7 | AI support: grounded answers via tool calls, delay classification | Not started |
 | G1 | Integration tests for dispatch races | Done (Phase 6: `DispatchRaceIT`) |
@@ -112,9 +113,9 @@ on Maven Central and the projects' docs (via Firecrawl); the user approved going
 
 ## Next
 
-Phase 7 (live tracking, SSE) per `docs/DESIGN.md`. Inputs ready for it: `location.RiderLocationUpdated` and the
-`rider-loc` Redis channel (Phase 5), `order.OrderStatusChanged` (Phase 3), and `orders.rider_id` / `assigned_at`
-set by `order.OrderAssignment.assign` when a rider accepts (Phase 6, with a `RIDER_ASSIGNED` order event).
+Phase 8 (AI support, M7) per `docs/DESIGN.md`: Spring AI Google GenAI starter, tools, rule-based fallback,
+DelayClassifier, ops endpoint. Facts it can use: `order.OrderTracking.find` (status, rider, restaurant and delivery
+points) and the tracking ETA (`EtaCalculator`, package-private in `tracking`; expose a public API if needed).
 
 ## Known issues
 
@@ -300,3 +301,52 @@ Layout (`dispatch` module):
 - Smoke-checked on `docker compose up`: V6 migrates, 8 workers start, eval actors to READY order to offer to accept
   works through the real background workers.
 
+## Phase 7 (Tracking, SSE)
+
+Decisions (each confirmed with the user, on top of DESIGN.md "Tracking (SSE)"):
+
+| Area | Choice |
+|---|---|
+| Access | Order's customer or ADMIN. Anyone else (other customer, restaurant, riders, assigned rider too) gets the same 404 `ORDER_NOT_FOUND` as a missing order; no token 401 `UNAUTHORIZED`. Errors before the stream are the usual ProblemDetail. |
+| Events (snake_case) | `snapshot {order_id, status, rider_id, rider:{lat,lng}, eta_seconds, at}` on connect; `status {order_id, status, previous_status, rider_id, at}`; `location {order_id, rider_id, lat, lng, eta_seconds, at}`. Nullable: `rider_id`, `rider`, `eta_seconds`. Assignment is a `status` READY to READY with `rider_id` set. |
+| Assignment hook | New public `order.RiderAssigned(orderId, riderId, at)`, published by `OrderAssignment.assign` in its transaction. |
+| ETA | Before pickup rider to restaurant + restaurant to customer; after pickup rider to customer; haversine / `AVG_SPEED_KMH` (default 20) + 60 s, rounded up. No rider yet: 600 s + restaurant to customer + 60 s. Pickup order (no delivery point), assigned rider with no GEOPOS, DELIVERED/CANCELLED: `null`. |
+| Snapshot position | Redis GEOPOS on `riders:geo` (`RiderLocationStore.positionOf`). |
+| Resume | None (no event ids); a reconnect gets a fresh snapshot. |
+| Heartbeat / timeout | SSE comment `:heartbeat` every 15 s (`tomato.tracking.heartbeat-interval`); emitter timeout 30 min (`tomato.tracking.emitter-timeout`). |
+| Fan-out | Per-order SUBSCRIBE `order:{id}` on the first local stream, UNSUBSCRIBE after the last. Every push goes through PUBLISH; an instance writes only to its own emitters. |
+| ETA source | Computed on the ping instance from the Redis hash `order:{id}:track`; the ping path never touches Postgres. |
+| Slow client | Each stream has a bounded queue (32) drained by its own virtual thread; a full queue closes that stream. Producers (ping thread, pub/sub thread, after-commit listeners) only `offer`, never block. |
+| Order reads | New public `order.OrderTracking.find(id)` returning `TrackedOrder`; tracking depends on order, location, common, auth only and nothing depends on tracking. |
+
+Layout (`tracking` module):
+- Redis: `rider:{riderId}:active_orders` SET (SADD on `RiderAssigned`, SREM on DELIVERED/CANCELLED);
+  `order:{orderId}:track` HASH (`rider_id, status, restaurant_lat/lng`, optional `delivery_lat/lng`; rewritten on
+  assign and PICKED_UP, deleted on DELIVERED/CANCELLED); channel `order:{orderId}` with envelope
+  `{"event": "status"|"location", "data": {...}}`. Another instance publishing that envelope is delivered as-is.
+- `OrderTrackingListener` (`@TransactionalEventListener` AFTER_COMMIT, so a rollback pushes nothing): `RiderAssigned`
+  and `OrderStatusChanged` update the Redis keys and publish `status`. Errors are logged, never thrown.
+- `LocationTrackingListener` (`RiderLocationUpdated`, ping thread): one SMEMBERS; empty means it returns (idle rider:
+  one Redis round trip, nothing published); otherwise pipelined HGETALL, ETA, pipelined PUBLISH.
+- `TrackingHub`: local subscribers per order + the Redis subscription per order; heartbeat task; parses envelopes
+  and ends streams on a terminal `status`. `Subscriber`: emitter + queue + drain thread; cleanup on completion,
+  timeout, error, client disconnect.
+- `TrackingConfig` owns the app's single `redisMessageListenerContainer` (replaces Boot's, same name, same
+  `spring.data.redis.listener.*` settings): inline dispatch (keeps order per channel) and a permanent no-op
+  listener on `tracking:idle` so the container is always listening and `addMessageListener` waits for the SUBSCRIBE.
+- `TrackingProperties`: `tomato.tracking.avg-speed-kmh` (`AVG_SPEED_KMH`, 20, passed in docker-compose),
+  `heartbeat-interval` (15s), `emitter-timeout` (30m); invalid values fail startup.
+- Tests: `EtaCalculatorTest`, `TrackingPropertiesTest`, `SubscriberTest`; real HTTP (`RANDOM_PORT`, JDK HttpClient)
+  `TrackingStreamIT` (snapshot, assign, pickup, two pings with changing ETA, DELIVERED ends the stream; cancel
+  ends it; finished order gets snapshot then end; rollback pushes nothing; raw PUBLISH from "another instance" is
+  received; two subscribers), `TrackingAccessIT` (access matrix), `ActiveOrdersIT` (SET/HASH on assign, pickup,
+  deliver, cancel; idle rider ping publishes nothing), `TrackingHeartbeatIT` (heartbeat on an idle stream;
+  subscription released when the client leaves or the stream ends), `TrackingHubTest` (failed SUBSCRIBE is undone
+  and retried). 690 tests green.
+- Review fixes: a failed SUBSCRIBE unregisters the stream and is retried by the next one; a finished order's
+  snapshot never shows its former rider's position; SUBSCRIBE work and reconnect back-off run on
+  `SubscriptionExecutor` (never on a Netty thread); a ping drops active-set members whose track hash is gone.
+- Open (review, not fixed): no TTL on `order:{id}:track` (a failed untrack leaves the hash until the order is
+  tracked again); a drain thread stuck in a blocking write to a dead client is bounded only by the servlet write
+  timeout; the global subscribe lock serialises first-subscribes during a slow Redis; events published during a
+  pub/sub reconnect are lost (no resume, by decision).

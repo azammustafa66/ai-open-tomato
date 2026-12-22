@@ -84,6 +84,20 @@ public final class OrderWorld {
         return id;
     }
 
+    /** Like {@link #insertOrder(Actor, Actor, Actor, OrderStatus, String)}, with a delivery point (may be null). */
+    public UUID insertOrder(Actor customer, Actor restaurant, Actor rider, OrderStatus status, String paymentStatus,
+            GeoPoint delivery) {
+        UUID id = insertOrder(customer, restaurant, rider, status, paymentStatus);
+        if (delivery != null) {
+            jdbc.sql("UPDATE orders SET delivery_lat = :lat, delivery_lng = :lng WHERE id = :id")
+                    .param("lat", delivery.lat())
+                    .param("lng", delivery.lng())
+                    .param("id", id)
+                    .update();
+        }
+        return id;
+    }
+
     public String statusOf(UUID orderId) {
         return jdbc.sql("SELECT status FROM orders WHERE id = :id").param("id", orderId).query(String.class).single();
     }

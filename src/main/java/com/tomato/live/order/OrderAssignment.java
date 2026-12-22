@@ -1,14 +1,16 @@
 package com.tomato.live.order;
 
+import java.time.Clock;
 import java.util.Optional;
 import java.util.UUID;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
  * The order module's API for dispatch: the only way another module puts a rider on an order. Joins the
  * caller's transaction, so the assignment, its RIDER_ASSIGNED event and the caller's offer change commit
- * together.
+ * together. A successful assignment publishes {@link RiderAssigned} in that transaction.
  */
 @Service
 public class OrderAssignment {
@@ -16,9 +18,13 @@ public class OrderAssignment {
     static final String RIDER_ASSIGNED_EVENT = "RIDER_ASSIGNED";
 
     private final OrderRepository orders;
+    private final ApplicationEventPublisher events;
+    private final Clock clock;
 
-    OrderAssignment(OrderRepository orders) {
+    OrderAssignment(OrderRepository orders, ApplicationEventPublisher events, Clock clock) {
         this.orders = orders;
+        this.events = events;
+        this.clock = clock;
     }
 
     /**
@@ -31,6 +37,7 @@ public class OrderAssignment {
             return false;
         }
         orders.insertRiderAssignedEvent(orderId, riderId);
+        events.publishEvent(new RiderAssigned(orderId, riderId, clock.instant()));
         return true;
     }
 

@@ -5,6 +5,7 @@ import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import org.springframework.data.geo.Distance;
@@ -61,6 +62,16 @@ public class RiderLocationStore {
             positions.forEach(p -> write(connection, p, at));
             return null;
         });
+    }
+
+    /** GEOPOS riders:geo: the rider's last known position, empty when the rider has none (never pinged or offline). */
+    public Optional<GeoPoint> positionOf(UUID riderId) {
+        List<Point> points = redis.opsForGeo().position(GEO_KEY, riderId.toString());
+        if (points == null || points.isEmpty() || points.getFirst() == null) {
+            return Optional.empty();
+        }
+        Point point = points.getFirst();
+        return Optional.of(new GeoPoint(point.getY(), point.getX()));
     }
 
     /** One ping: GEOADD + ZADD + PUBLISH rider-loc, pipelined. */
