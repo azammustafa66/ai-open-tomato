@@ -16,6 +16,7 @@ Full brief: `SPEC.md`. Rules: `AGENTS.md`.
 | Phase 6 | Dispatch: V6 `offers` + `dispatch_jobs`, `DispatchWorker` (SKIP LOCKED), offers with 30 s TTL, accept, capacity release | Done |
 | Phase 7 | Tracking: `GET /api/orders/{id}/track` (SSE), snapshot/status/location events, ETA, Redis pub/sub fan-out per order | Done |
 | Phase 8 | AI support: `POST /api/support/ask` (Gemini tools + rules fallback), `DelayClassifier`, V7 `delay_reason`, `GET /api/ops/delays` | Done |
+| Phase 9 | JaCoCo 80% line gate in `check`, `simulator/` (asyncio + httpx, pytest self-tests, `run.sh`), README | Done |
 | M1 | Auth and roles (JWT), validation, one error format | Auth and roles done (Phase 2); validation grows per endpoint |
 | M2 | Order state machine, idempotent order creation | Done (Phase 3) |
 | M3 | Rider locations (Redis GEO + last-seen), 60 s offline | Done (Phase 5) |
@@ -24,7 +25,7 @@ Full brief: `SPEC.md`. Rules: `AGENTS.md`.
 | M6 | Payments: signed webhook, idempotent, accept only after payment | Done (Phase 4) |
 | M7 | AI support: grounded answers via tool calls, delay classification | Done (Phase 8) |
 | G1 | Integration tests for dispatch races | Done (Phase 6: `DispatchRaceIT`) |
-| G2 | Simulator: 200 orders, 100 moving riders | Not started |
+| G2 | Simulator: 200 orders, 100 moving riders | Done (Phase 9: 300 orders / 100 riders PASS in 114 s) |
 | Bonus | Batching, surge-aware assignment, rate limiting | Not started |
 
 ## Decisions
@@ -82,6 +83,8 @@ on Maven Central and the projects' docs (via Firecrawl); the user approved going
 
 - Build and test (needs Docker for Testcontainers): `./gradlew test`
 - Run everything in Docker: `docker compose up -d --build`, then the app is on `http://localhost:8080`
+- Coverage gate: `./gradlew check` (fails below 80% line coverage). Simulator: `simulator/run.sh --orders 300 --riders 100`.
+  User-facing docs: `README.md`
 - Run locally: `docker compose up -d postgres redis` then `./gradlew bootRun`
 - Host ports can be changed with `POSTGRES_HOST_PORT`, `REDIS_HOST_PORT`, `APP_HOST_PORT`
   (with a different Postgres port, also set `DB_URL` for `bootRun`)
@@ -114,7 +117,8 @@ on Maven Central and the projects' docs (via Firecrawl); the user approved going
 
 ## Next
 
-Phase 9 per `docs/DESIGN.md` (G2 simulator: 200 orders, 100 moving riders), then the bonus items if time allows.
+All phases in `docs/DESIGN.md` are done. Next: the bonus items (batching, surge-aware assignment, rate limiting) if
+time allows, each confirmed with the user first; and the open review items listed under Phases 7 and 8.
 
 ## Known issues
 
@@ -360,7 +364,7 @@ Decisions confirmed with the user (on top of DESIGN.md "AI support"):
 | Thresholds (strictly longer is late) | PAYMENT_PENDING unpaid > 5 min after creation; KITCHEN_DELAY ACCEPTED to READY (or to now while ACCEPTED) > 20 min; NO_RIDER_AVAILABLE once READY: >= 1 expired offer, >= 2 dispatch retries, or READY and unassigned > 2 min; RIDER_DELAYED with a rider: last 3 ETA samples strictly growing, by >= 60 s in all |
 | ETA history | Redis LIST `order:{id}:eta`, newest 5 (LPUSH + LTRIM in the ping pipeline), 2 h TTL, deleted on DELIVERED/CANCELLED |
 | Several causes | Earliest in the order's life wins: PAYMENT > KITCHEN > NO_RIDER > RIDER_DELAYED |
-| Model | `gemini-2.5-flash` (`GEMINI_MODEL`), temperature 0, 8 s timeout then rules |
+| Model | `gemini-3.5-flash-lite` (`GEMINI_MODEL`; the default everywhere: application.yml, `SupportProperties`, docker-compose, tests), temperature 0, 20 s timeout then rules (8 s until Phase 9) |
 
 Decided without asking (minor):
 - The Google GenAI auto-configurations are excluded in `application.yml` (they refuse to start with no key).
@@ -409,3 +413,78 @@ Layout:
   (it holds no lock or transaction). The sweeper does about 4 queries per active order per run, which is fine at
   this scale; batch them if active orders grow into the thousands.
 
+
+## Phase 9 (Tests, simulator, docs; G2)
+
+Decisions confirmed with the user: restaurants for the simulator come from one `POST /api/eval/actors` call per
+restaurant with `near` = a seeded anchor point (so pickups are spread out); the end checks combine what riders saw
+(offers held, accepted orders) with a final `GET /api/orders/{id}` per order.
+
+Coverage gate (`build.gradle.kts`):
+- `jacoco` plugin; `test` is finalized by `jacocoTestReport` (XML + HTML); `check` depends on
+  `jacocoTestCoverageVerification` with LINE COVEREDRATIO minimum 0.80 (checked: a 0.99 threshold fails the build).
+- Exclusions (the only one): `com/tomato/live/TomatoLiveApplication.class` (the `main` method, no logic). Config and
+  properties records are not excluded: they hold validation and are tested. There is no generated code.
+- Result: LINE 95.02% (1964 covered / 103 missed), INSTRUCTION 95.49%, BRANCH 86.66%. **823 tests green**
+  (`./gradlew check`, including `ModularityTest` and `NoPostgresWritesPerPingIT`). New Java test:
+  `WebhookSignatureVerifierTest.acceptsTheKnownVectorSharedWithTheSimulator` (the vector the Python test also uses).
+
+Simulator (`simulator/`, Python 3.12, asyncio + httpx, versions pinned in `requirements.txt`):
+- `simulate.py` (CLI, flags, progress, exit code), `tomato_sim/` = `api.py` (HTTP client; retries only connection
+  errors), `world.py` (actors through the eval hook), `orders.py` (plan, place with `Idempotency-Key sim-<seed>-<n>`,
+  signed webhook, restaurant ACCEPTED then READY), `rider.py` (ping loop, route stepping, offer poll/accept/ignore,
+  pickup, deliver), `geo.py` (haversine, bearing, step toward), `signing.py` (HMAC over `<t>.<raw body>`),
+  `checks.py` (ledger + summary; pass/fail).
+- Only the public API and the SPEC hooks are called. No server change was needed.
+- Self-tests (`cd simulator && python -m pytest`): **27 passed**. They cover: the signature matches the Java known
+  vector; route/movement maths; the summary fails on a hand-made double assignment (two accepts, or a final
+  `rider_id` other than the accepter) and on a capacity overflow; percentiles.
+- `simulator/run.sh`: `docker compose up -d --build app` (with `TOMATO_EVAL_ENABLED=true` and the test secret),
+  waits for `/actuator/health`, creates `simulator/.venv` on first use, runs `simulate.py "$@"`.
+
+Real run (`docker compose up -d --build app`, app with `GEMINI_API_KEY` set, default server config
+`OFFER_TTL_SECONDS=30`, `DISPATCH_WORKERS=8`; `python simulator/simulate.py --orders 300 --riders 100 --seed 42`):
+
+```
+=== Tomato Live simulation summary ===
+orders placed            300
+orders delivered         300/300
+double assignments       0
+capacity violations      0 (max observed load 2)
+total time               114.4s
+order -> assigned        p50 15.2s  p95 51.9s
+order -> delivered       p50 45.0s  p95 85.1s
+offers_accepted          300
+offers_ignored           29
+result                   PASS
+```
+
+Manual checks (DESIGN.md), on the same stack with Gemini on:
+- `/docs` 200 (Swagger UI), `/docs/api` 200.
+- `curl -N /api/orders/{id}/track` streamed `snapshot`, `status` PLACED to ACCEPTED to READY, assignment (READY to
+  READY with `rider_id`), PICKED_UP, two `location` events with falling ETA (144 s, 88 s), `:heartbeat`, DELIVERED,
+  then the stream ended.
+- Webhook: forged signature 401 `INVALID_SIGNATURE`, stale `t` (10 min) 401, valid 200 `APPLIED`, replay 409
+  `DUPLICATE_EVENT`. A second accept of the same offer 409 `OFFER_NOT_PENDING`.
+- `/api/support/ask` answered with `source=gemini`; `facts.status` equalled `GET /api/orders/{id}` each time
+  (READY with rider, then PICKED_UP for "where" and "why late"), and the answers named the same status.
+
+Decided without asking (minor; flag it if you disagree):
+- Rider speed is a simulator flag `--rider-speed`, default 120 m/s (time-compressed driving), so 300 orders finish
+  in about 2 minutes. Server timings stay at their defaults: no change to `OFFER_TTL_SECONDS` or `DISPATCH_WORKERS`.
+- Extra flags beyond the brief: `--rider-capacity` (2), `--restaurants` (20), `--customers` (50).
+  `--base-url` also reads `TOMATO_BASE_URL`.
+- Restaurants within 800 m of the seeded city centre, riders start within 2 km, deliveries within 1.5 km of
+  the restaurant. Restaurant pauses before ACCEPTED and before READY are seeded random values.
+- A rider decides each offer once: ignored (seeded, `--ignore-rate`) or accepted. A pickup before READY gets 409
+  `ILLEGAL_TRANSITION`; the rider waits 0.5 s and tries again (counted as `waited_for_ready`).
+- Percentiles use the nearest-rank method.
+- Wait at least `RIDER_OFFLINE_SECONDS` (60 s) between back-to-back runs on the same stack. The previous run's
+  riders stay online that long, and dispatch offers them orders that only expire after 30 s. One run started
+  right after another took 153 s for this reason. It is a harness effect, not a server bug, and the README
+  documents it.
+- `.gitignore` gained `__pycache__/`, `.venv/` and `.pytest_cache/`.
+- README.md written (quick start, endpoints with roles and error codes, SSE contract, webhook signature, AI support
+  with and without a key, every env var, tests/coverage/simulator, architecture).
+- The `GEMINI_MODEL` default `gemini-3.5-flash-lite` (application.yml and docker-compose) was already changed in the
+  working tree at session start; it is committed with this phase.

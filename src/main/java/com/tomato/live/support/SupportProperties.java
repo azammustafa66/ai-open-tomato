@@ -34,8 +34,8 @@ public record SupportProperties(
     /** {@code tomato.support.gemini.*}: key (env {@code GEMINI_API_KEY}), model and the per-answer time limit. */
     public record Gemini(
             @DefaultValue("") String apiKey,
-            @DefaultValue("gemini-2.5-flash") String model,
-            @DefaultValue("8s") Duration timeout) {
+            @DefaultValue("gemini-3.5-flash-lite") String model,
+            @DefaultValue("20s") Duration timeout) {
 
         public Gemini {
             apiKey = apiKey == null ? "" : apiKey.strip();
