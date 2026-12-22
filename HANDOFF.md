@@ -364,7 +364,7 @@ Decisions confirmed with the user (on top of DESIGN.md "AI support"):
 | Thresholds (strictly longer is late) | PAYMENT_PENDING unpaid > 5 min after creation; KITCHEN_DELAY ACCEPTED to READY (or to now while ACCEPTED) > 20 min; NO_RIDER_AVAILABLE once READY: >= 1 expired offer, >= 2 dispatch retries, or READY and unassigned > 2 min; RIDER_DELAYED with a rider: last 3 ETA samples strictly growing, by >= 60 s in all |
 | ETA history | Redis LIST `order:{id}:eta`, newest 5 (LPUSH + LTRIM in the ping pipeline), 2 h TTL, deleted on DELIVERED/CANCELLED |
 | Several causes | Earliest in the order's life wins: PAYMENT > KITCHEN > NO_RIDER > RIDER_DELAYED |
-| Model | `gemini-3.5-flash-lite` (`GEMINI_MODEL`; was `gemini-2.5-flash` in Phase 8), temperature 0, 20 s timeout then rules (8 s until Phase 9) |
+| Model | `gemini-3.5-flash-lite` (`GEMINI_MODEL`; the default everywhere: application.yml, `SupportProperties`, docker-compose, tests), temperature 0, 20 s timeout then rules (8 s until Phase 9) |
 
 Decided without asking (minor):
 - The Google GenAI auto-configurations are excluded in `application.yml` (they refuse to start with no key).
