@@ -489,3 +489,39 @@ Decided without asking (minor; flag it if you disagree):
   with and without a key, every env var, tests/coverage/simulator, architecture).
 - The `GEMINI_MODEL` default `gemini-3.5-flash-lite` (application.yml and docker-compose) was already changed in the
   working tree at session start; it is committed with this phase.
+
+## After Phase 9: Lombok and per-feature layers (user request)
+
+Branch `refactor/lombok-layered-packages`. No behaviour change: same 824 tests, same API, same SQL.
+
+- `GEMINI_API_KEY` is required (see the Phase 8 note above). Tests use the dummy key `test-key-not-real`
+  (`src/test/resources/config/application.properties`) and `OfflineGeminiConfig`, a `@Primary` ChatModel that
+  always fails, so CI never calls Gemini.
+- Lombok (version from Spring Boot's BOM, `compileOnly` + `annotationProcessor`, also for tests). `lombok.config`:
+  `@Generated` on generated code (JaCoCo ignores it), logger field `log`, `@Qualifier` copied onto constructor
+  parameters. Used for: `@RequiredArgsConstructor` (about 50 classes), `@Slf4j` (12), `@Getter` + fluent
+  accessors on `ApiException`.
+- Each module is split into layer subpackages: `controller`, `service`, `repository`, `dto`, `model`, `event`,
+  `config`, plus `security`, `validation`, `listener`, `stream`, `agent`, `util` where a module needs them.
+  `common` uses `config`, `exception`, `model`, `util`. Unit tests (`<Class>Test`) sit in their class's package.
+  ITs, worlds, fixtures and probes stay in each module's root test package.
+
+Decided without asking (flag it if you disagree):
+- Records stay records; Lombok is not used on them. Constructors that validate or derive values are still written
+  by hand (21 classes).
+- Types that other modules use carry a type-level `@NamedInterface("api")` (29 types, the list
+  `ModularityTest` printed). Package-level interfaces would have exposed whole packages such as `order.service`.
+  Everything else in a subpackage is module-internal, and `ApplicationModules.verify()` enforces it.
+- Classes and members that were package-private became `public` where a sibling subpackage of the same module
+  uses them. Java has no "module-private" level; Modulith's boundary check now does that job.
+- Imports are sorted (static first, then the rest, alphabetical). No formatter plugin was added.
+
+Verification: `./gradlew check` 824 tests, 0 failed, 94.44 % line coverage; `ModularityTest` green. Live stack
+(`docker compose up -d --build app`, eval on, SPEC test secret): health UP, `/docs/api` 200; simulator
+`--orders 100 --riders 40 --seed 7` PASS (100/100 delivered, 0 double assignments, 0 capacity violations, 90 s);
+AI support 12/12 answers from Gemini, 12/12 `facts.status` equal to `GET /api/orders/{id}`.
+
+Found by the live run, fixed: the Dockerfile copied only the Gradle files and `src`, so the image was built
+without `lombok.config` and the generated `SecurityProblemHandler` constructor lost its
+`@Qualifier("handlerExceptionResolver")` (startup failed with two `HandlerExceptionResolver` beans). The Dockerfile
+now copies `lombok.config`. Tests could not catch it: Gradle builds with the config locally.

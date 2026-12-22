@@ -6,6 +6,9 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+
+import com.tomato.live.auth.model.Role;
+import com.tomato.live.auth.service.JwtService;
 import com.tomato.live.support.IntegrationTest;
 import java.util.Arrays;
 import java.util.Locale;

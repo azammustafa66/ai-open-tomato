@@ -2,13 +2,15 @@ package com.tomato.live.dispatch;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import com.tomato.live.auth.JwtService;
-import com.tomato.live.auth.UserAccounts;
-import com.tomato.live.location.RiderLocationStore;
-import com.tomato.live.order.OrderWorld;
+
+import com.tomato.live.auth.service.JwtService;
+import com.tomato.live.auth.service.UserAccounts;
+import com.tomato.live.dispatch.service.DispatchWorker;
+import com.tomato.live.location.repository.RiderLocationStore;
 import com.tomato.live.order.OrderWorld.Actor;
-import com.tomato.live.restaurant.RestaurantDirectory;
-import com.tomato.live.rider.RiderRegistry;
+import com.tomato.live.order.OrderWorld;
+import com.tomato.live.restaurant.service.RestaurantDirectory;
+import com.tomato.live.rider.service.RiderRegistry;
 import com.tomato.live.support.IntegrationTest;
 import java.time.Clock;
 import java.util.ArrayList;

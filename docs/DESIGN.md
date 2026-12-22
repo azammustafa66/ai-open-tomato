@@ -52,6 +52,8 @@ src/main/resources/db/migration/V1__...sql …
 simulator/     simulate.py, requirements.txt
 Dockerfile, docker-compose.yml (+ app), README.md
 ```
+Since the post-Phase 9 refactor, each module is split into layer subpackages (`controller`, `service`, `dto`, …); types used across modules are marked `@NamedInterface("api")`. See HANDOFF.md.
+
 Dependency direction has no cycles: `order` never calls `dispatch`. `dispatch` listens to `OrderReady` with a synchronous `@EventListener` that runs **inside the READY transition transaction**, so the job row commits atomically with READY. `dispatch` calls `order`'s `OrderAssignment` API and `rider`'s `RiderCapacity`. `tracking` and `support` only read through the public APIs of order, location and dispatch.
 
 ## Schema (Flyway, key parts)

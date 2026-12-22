@@ -167,6 +167,11 @@ roles), `order` (state machine, idempotency), `payment` (webhook), `rider` and `
 `location` (Redis pings, offline sweeper, nearby search), `dispatch` (queue, workers, offers), `tracking` (SSE,
 ETA), `support` (AI and delay classification), `eval` (test hook).
 
+Inside each module, code sits in layer subpackages (`controller`, `service`, `repository`, `dto`, `model`,
+`event`, `config`, and `security`, `listener`, `stream`, `agent`, `util` where needed). Only the types marked
+`@NamedInterface("api")` may be used from another module; `ModularityTest` fails the build otherwise. Lombok
+generates constructors, loggers and simple accessors.
+
 - **Queue, not request**: READY inserts a `dispatch_jobs` row in the same transaction. `DISPATCH_WORKERS` threads
   claim due jobs with `FOR UPDATE SKIP LOCKED` (15 s lease); offer timeouts are job rows too. Dispatch never runs in
   an HTTP request.

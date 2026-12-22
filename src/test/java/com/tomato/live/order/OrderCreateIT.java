@@ -7,12 +7,13 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+
 import com.jayway.jsonpath.JsonPath;
-import com.tomato.live.auth.JwtService;
-import com.tomato.live.auth.UserAccounts;
+import com.tomato.live.auth.service.JwtService;
+import com.tomato.live.auth.service.UserAccounts;
 import com.tomato.live.order.OrderWorld.Actor;
-import com.tomato.live.restaurant.RestaurantDirectory;
-import com.tomato.live.rider.RiderRegistry;
+import com.tomato.live.restaurant.service.RestaurantDirectory;
+import com.tomato.live.rider.service.RiderRegistry;
 import com.tomato.live.support.IntegrationTest;
 import java.util.ArrayList;
 import java.util.List;

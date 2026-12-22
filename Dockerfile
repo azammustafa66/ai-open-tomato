@@ -3,6 +3,8 @@ FROM gradle:9.9.4-jdk21 AS build
 WORKDIR /src
 COPY settings.gradle.kts build.gradle.kts ./
 RUN gradle dependencies --no-daemon -q > /dev/null
+# lombok.config copies @Qualifier onto generated constructors; without it SecurityProblemHandler fails to wire.
+COPY lombok.config ./
 COPY src ./src
 RUN gradle bootJar --no-daemon -x test
 

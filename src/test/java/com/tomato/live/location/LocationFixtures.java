@@ -1,6 +1,9 @@
 package com.tomato.live.location;
 
-import com.tomato.live.common.GeoPoint;
+import com.tomato.live.common.model.GeoPoint;
+import com.tomato.live.location.config.LocationProperties;
+import com.tomato.live.location.dto.RiderPosition;
+import com.tomato.live.location.repository.RiderLocationStore;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;

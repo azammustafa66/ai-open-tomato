@@ -2,8 +2,9 @@ package com.tomato.live.support;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import com.tomato.live.order.OrderStatus;
+
 import com.tomato.live.order.OrderWorld.Actor;
+import com.tomato.live.order.model.OrderStatus;
 import com.tomato.live.support.SupportWorld.Reply;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;

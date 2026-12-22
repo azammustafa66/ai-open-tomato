@@ -6,8 +6,12 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+
 import com.jayway.jsonpath.JsonPath;
-import com.tomato.live.common.GeoPoint;
+import com.tomato.live.common.model.GeoPoint;
+import com.tomato.live.location.dto.NearbyRider;
+import com.tomato.live.location.repository.RiderLocationStore;
+import com.tomato.live.location.service.NearbyRiders;
 import com.tomato.live.support.IntegrationTest;
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;

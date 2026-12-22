@@ -1,5 +1,6 @@
 package com.tomato.live.common;
 
+import com.tomato.live.common.exception.ApiException;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;

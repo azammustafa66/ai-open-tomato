@@ -1,11 +1,12 @@
 package com.tomato.live.order;
 
-import com.tomato.live.auth.JwtService;
-import com.tomato.live.auth.Role;
-import com.tomato.live.auth.UserAccounts;
-import com.tomato.live.common.GeoPoint;
-import com.tomato.live.restaurant.RestaurantDirectory;
-import com.tomato.live.rider.RiderRegistry;
+import com.tomato.live.auth.model.Role;
+import com.tomato.live.auth.service.JwtService;
+import com.tomato.live.auth.service.UserAccounts;
+import com.tomato.live.common.model.GeoPoint;
+import com.tomato.live.order.model.OrderStatus;
+import com.tomato.live.restaurant.service.RestaurantDirectory;
+import com.tomato.live.rider.service.RiderRegistry;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.jdbc.core.simple.JdbcClient;
