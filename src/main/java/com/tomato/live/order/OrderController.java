@@ -1,24 +1,19 @@
 package com.tomato.live.order;
 
 import com.tomato.live.auth.CurrentActor;
-import com.tomato.live.common.ApiException;
-import com.tomato.live.common.FieldViolation;
+import com.tomato.live.common.JsonBodyReader;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.media.Content;
 import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
-import jakarta.validation.Validator;
-import java.util.List;
 import java.util.UUID;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
-import org.springframework.validation.DirectFieldBindingResult;
-import org.springframework.validation.beanvalidation.SpringValidatorAdapter;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -26,8 +21,6 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
-import tools.jackson.core.JacksonException;
-import tools.jackson.databind.ObjectMapper;
 
 @RestController
 @RequestMapping("/api/orders")
@@ -37,13 +30,11 @@ class OrderController {
     static final String REPLAYED_HEADER = "Idempotent-Replayed";
 
     private final OrderService service;
-    private final ObjectMapper json;
-    private final SpringValidatorAdapter validator;
+    private final JsonBodyReader bodies;
 
-    OrderController(OrderService service, ObjectMapper json, Validator validator) {
+    OrderController(OrderService service, JsonBodyReader bodies) {
         this.service = service;
-        this.json = json;
-        this.validator = new SpringValidatorAdapter(validator);
+        this.bodies = bodies;
     }
 
     /**
@@ -68,7 +59,7 @@ class OrderController {
             @RequestHeader(value = IdempotencyKey.HEADER, required = false) String rawKey,
             @RequestBody(required = false) byte[] body) {
         IdempotencyKey key = IdempotencyKey.parse(rawKey);
-        NewOrder order = validated(parse(body)).toNewOrder();
+        NewOrder order = bodies.read(body, CreateOrderRequest.class).toNewOrder();
         OrderService.Created created = service.create(actor, key, order);
         ResponseEntity.BodyBuilder response = ResponseEntity.status(HttpStatus.CREATED);
         if (created.replayed()) {
@@ -99,32 +90,5 @@ class OrderController {
                     + "404 ORDER_NOT_FOUND for anyone else.")
     OrderView get(@AuthenticationPrincipal CurrentActor actor, @PathVariable UUID id) {
         return service.get(actor, id);
-    }
-
-    private CreateOrderRequest parse(byte[] body) {
-        if (body == null || body.length == 0) {
-            throw ApiException.malformedRequest();
-        }
-        try {
-            CreateOrderRequest request = json.readValue(body, CreateOrderRequest.class);
-            if (request == null) {
-                throw ApiException.malformedRequest();
-            }
-            return request;
-        } catch (JacksonException e) {
-            throw ApiException.malformedRequest();
-        }
-    }
-
-    private CreateOrderRequest validated(CreateOrderRequest request) {
-        DirectFieldBindingResult result = new DirectFieldBindingResult(request, "request");
-        validator.validate(request, result);
-        if (result.hasFieldErrors()) {
-            List<FieldViolation> errors = result.getFieldErrors().stream()
-                    .map(e -> FieldViolation.ofJavaPath(e.getField(), e.getDefaultMessage()))
-                    .toList();
-            throw ApiException.validationFailed(errors);
-        }
-        return request;
     }
 }

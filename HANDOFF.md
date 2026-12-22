@@ -12,9 +12,10 @@ Full brief: `SPEC.md`. Rules: `AGENTS.md`.
 | Phase 2 | Auth: JWT resource server, roles, register/login, admin seeder, 401/403 as ProblemDetail | Done |
 | Phase 3 | Orders + idempotency: V4 migration, `OrderStateMachine` + CAS, `POST /api/orders` (Idempotency-Key), status changes and cancel, `GET /api/orders/{id}` | Done |
 | Phase 4 | Payments webhook: V5 `payment_events`, `WebhookSignatureVerifier`, `POST /api/payments/webhook`, `OrderPayments.markPaid` CAS | Done |
+| Phase 5 | Rider locations: `POST /api/riders/{id}/location`, `OfflineSweeper`, `NearbyRiders`, `RiderLocationUpdated` + `PUBLISH rider-loc` | Done |
 | M1 | Auth and roles (JWT), validation, one error format | Auth and roles done (Phase 2); validation grows per endpoint |
 | M2 | Order state machine, idempotent order creation | Done (Phase 3) |
-| M3 | Rider locations (Redis GEO + last-seen), 60 s offline | Not started |
+| M3 | Rider locations (Redis GEO + last-seen), 60 s offline | Done (Phase 5) |
 | M4 | Dispatch: nearest rider, 30 s offers, safe under parallel dispatch | Not started |
 | M5 | Live tracking (SSE) with ETA | Not started |
 | M6 | Payments: signed webhook, idempotent, accept only after payment | Done (Phase 4) |
@@ -110,9 +111,9 @@ on Maven Central and the projects' docs (via Firecrawl); the user approved going
 
 ## Next
 
-Phase 5 (rider locations) per `docs/DESIGN.md`: ping endpoint and offline sweeper on the existing `riders:geo` /
-`riders:last_seen` keys. Dispatch (later phase) listens to `OrderReady` (published inside the READY transaction) and
-sets `rider_id` / `assigned_at`; the rider-side moves already guard on `rider_id = :actor`.
+Phase 6 (dispatch) per `docs/DESIGN.md`. Use `location.NearbyRiders.within(restaurantPoint, 5_000, n)`: it returns only
+online riders (last ping < `RIDER_OFFLINE_SECONDS` ago), nearest first. Dispatch listens to `OrderReady` (published
+inside the READY transaction) and sets `rider_id` / `assigned_at`; the rider-side moves already guard on `rider_id = :actor`.
 
 ## Known issues
 
@@ -220,3 +221,35 @@ Layout:
 - Tests: `WebhookSignatureVerifierTest`, `WebhookPropertiesTest`, `PaymentWebhookIT` (signature, apply + accept gate,
   replay, races, flagged outcomes, validation); `support.WebhookSigner`. 514 tests green.
 - Env: `TOMATO_WEBHOOK_SECRET` (passed through in docker-compose; required by the app).
+
+## Phase 5 (Rider locations)
+
+Decisions (each confirmed with the user):
+
+| Area | Choice |
+|---|---|
+| Endpoint | `POST /api/riders/{id}/location`, body `{"lat","lng"}` (`common.LatLng`: both required, lat -90..90, lng -180..180; unknown fields ignored). 204 No Content. |
+| Who | RIDER only (`@PreAuthorize("hasRole('RIDER')")`); token `actor_id` must equal `{id}`, else 403 `FORBIDDEN` with no DB lookup. ADMIN/CUSTOMER/RESTAURANT 403, no token 401. |
+| Check order | 401, then 403 role, then 403 not your id, then 400 `MALFORMED_REQUEST` / `VALIDATION_FAILED`. Body read as bytes through `common.JsonBodyReader` (extracted from OrderController, which now uses it too). |
+| Ping write | GEOADD `riders:geo` + ZADD `riders:last_seen` (epoch ms from the injected `Clock`) + PUBLISH `rider-loc`, one pipeline. No Postgres access. Every ping is accepted (no throttle). |
+| Events | Spring `RiderLocationUpdated(riderId, GeoPoint point, Instant at)` after the write; `rider-loc` message is snake_case JSON `{"rider_id","lat","lng","at"}` with `at` in epoch ms. No SSE yet (Phase 7). |
+| Offline rule | `OfflinePolicy`: offline when `last_seen <= now - RIDER_OFFLINE_SECONDS` (exactly 60 s is offline). The sweeper removes those; NearbyRiders keeps only `last_seen > now - window`, so a stale rider is excluded even before a sweep. |
+| Sweeper | `@Scheduled(fixedDelay = 5 s)`: ZRANGEBYSCORE `-inf .. cutoff`, then ZREM from both keys (pipelined). Two steps, race accepted: a rider swept while pinging is back with the next ping. Errors are logged, the next run retries. |
+| NearbyRiders | `within(GeoPoint center, double radiusMeters, int count)` returns `List<NearbyRider(riderId, distanceMeters)>`, nearest first. GEOSEARCH FROMLONLAT BYRADIUS ASC COUNT WITHDIST, then ZMSCORE. If stale riders fill the COUNT, it retries with COUNT doubled until `count` online riders or the radius is exhausted. Bad args: `IllegalArgumentException`. |
+| Back online | A swept rider's next ping re-adds both keys; online at once. |
+| Config | `tomato.location.offline-seconds` = env `RIDER_OFFLINE_SECONDS` (default 60, must be > 0, else startup fails). Sweep interval fixed at 5 s; radius and count are method parameters. |
+
+Decided without asking (flag it if you disagree): Redis GEO cannot index latitudes beyond +/-85.05112878, so a
+ping there is 400 `VALIDATION_FAILED` on `lat` rather than a 500. The eval hook's 2 km placement is unaffected.
+
+Layout:
+- `location` module: `RiderLocationController`, `RiderLocationService`, `RiderLocationStore` (all Redis access),
+  `NearbyRiders` + `NearbyRider` (public, for dispatch), `OfflineSweeper`, `OfflinePolicy`, `LocationProperties` +
+  `LocationConfig` (also `@EnableScheduling`), `RiderLocationUpdated` (public, for tracking). Depends only on
+  `common` and `auth`; dispatch and tracking will depend on it, never the reverse (`ModularityTest` green).
+- Tests: `OfflinePolicyTest`, `LocationPropertiesTest`, `RiderLocationPingIT` (auth, validation, storage, event,
+  pub/sub, back online), `NoPostgresWritesPerPingIT` (row counts of every table + `riders` rows unchanged after
+  50 pings), `NearbyRidersIT`, `OfflineSweeperIT`, `EvalRidersNearbyIT`. Clock control: these build
+  `NearbyRiders` / `OfflineSweeper` with `Clock.fixed` at year 2100 and a random centre per test, so the real
+  scheduled sweeper and other tests never touch their riders. 581 tests green.
+- Env: `RIDER_OFFLINE_SECONDS` (passed through in docker-compose).
