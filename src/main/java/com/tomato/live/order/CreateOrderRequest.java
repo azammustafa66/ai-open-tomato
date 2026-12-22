@@ -3,6 +3,7 @@ package com.tomato.live.order;
 import com.tomato.live.common.ApiException;
 import com.tomato.live.common.FieldViolation;
 import com.tomato.live.common.LatLng;
+import com.tomato.live.common.Money;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.DecimalMax;
 import jakarta.validation.constraints.Digits;

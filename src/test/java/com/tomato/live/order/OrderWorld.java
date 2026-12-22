@@ -13,12 +13,12 @@ import org.springframework.jdbc.core.simple.JdbcClient;
  * Real actors (database rows plus a bearer token) and orders inserted straight into any state, so the
  * order ITs can set up a scenario without walking the whole lifecycle through the API.
  */
-final class OrderWorld {
+public final class OrderWorld {
 
-    static final long SEEDED_TOTAL_CENTS = 1_000;
+    public static final long SEEDED_TOTAL_CENTS = 1_000;
 
     /** {@code id} is the id the API uses for this actor: users.id for customers/admins, else the row id. */
-    record Actor(Role role, UUID id, String bearer) {}
+    public record Actor(Role role, UUID id, String bearer) {}
 
     private final JdbcClient jdbc;
     private final UserAccounts users;
@@ -26,7 +26,7 @@ final class OrderWorld {
     private final RiderRegistry riders;
     private final JwtService jwt;
 
-    OrderWorld(JdbcClient jdbc, UserAccounts users, RestaurantDirectory restaurants, RiderRegistry riders, JwtService jwt) {
+    public OrderWorld(JdbcClient jdbc, UserAccounts users, RestaurantDirectory restaurants, RiderRegistry riders, JwtService jwt) {
         this.jdbc = jdbc;
         this.users = users;
         this.restaurants = restaurants;
@@ -34,23 +34,23 @@ final class OrderWorld {
         this.jwt = jwt;
     }
 
-    Actor customer() {
+    public Actor customer() {
         UUID userId = users.createTokenOnly(Role.CUSTOMER);
         return actor(Role.CUSTOMER, userId, userId);
     }
 
-    Actor restaurant() {
+    public Actor restaurant() {
         UUID userId = users.createTokenOnly(Role.RESTAURANT);
         UUID restaurantId = restaurants.register(userId, "Test Kitchen", new GeoPoint(12.97, 77.59));
         return actor(Role.RESTAURANT, userId, restaurantId);
     }
 
-    Actor rider() {
+    public Actor rider() {
         UUID userId = users.createTokenOnly(Role.RIDER);
         return actor(Role.RIDER, userId, riders.register(userId, 3));
     }
 
-    Actor admin() {
+    public Actor admin() {
         UUID userId = users.createTokenOnly(Role.ADMIN);
         return actor(Role.ADMIN, userId, userId);
     }
@@ -60,7 +60,7 @@ final class OrderWorld {
     }
 
     /** An order already in {@code status}; {@code rider} may be null (not assigned). */
-    UUID insertOrder(Actor customer, Actor restaurant, Actor rider, OrderStatus status, String paymentStatus) {
+    public UUID insertOrder(Actor customer, Actor restaurant, Actor rider, OrderStatus status, String paymentStatus) {
         UUID id = UUID.randomUUID();
         jdbc.sql("""
                 INSERT INTO orders (id, customer_id, restaurant_id, status, payment_status, total_cents, rider_id)
@@ -76,19 +76,19 @@ final class OrderWorld {
         return id;
     }
 
-    String statusOf(UUID orderId) {
+    public String statusOf(UUID orderId) {
         return jdbc.sql("SELECT status FROM orders WHERE id = :id").param("id", orderId).query(String.class).single();
     }
 
-    int versionOf(UUID orderId) {
+    public int versionOf(UUID orderId) {
         return jdbc.sql("SELECT version FROM orders WHERE id = :id").param("id", orderId).query(Integer.class).single();
     }
 
-    void markPaid(UUID orderId) {
+    public void markPaid(UUID orderId) {
         jdbc.sql("UPDATE orders SET payment_status = 'PAID' WHERE id = :id").param("id", orderId).update();
     }
 
-    int eventCount(UUID orderId) {
+    public int eventCount(UUID orderId) {
         return jdbc.sql("SELECT count(*) FROM order_events WHERE order_id = :id")
                 .param("id", orderId)
                 .query(Integer.class)

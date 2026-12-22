@@ -11,12 +11,13 @@ Full brief: `SPEC.md`. Rules: `AGENTS.md`.
 | Phase 1 | Eval hooks: riders/restaurants tables, JwtService (issue), `POST /api/eval/actors` behind `TOMATO_EVAL_ENABLED`, riders seeded into Redis | Done |
 | Phase 2 | Auth: JWT resource server, roles, register/login, admin seeder, 401/403 as ProblemDetail | Done |
 | Phase 3 | Orders + idempotency: V4 migration, `OrderStateMachine` + CAS, `POST /api/orders` (Idempotency-Key), status changes and cancel, `GET /api/orders/{id}` | Done |
+| Phase 4 | Payments webhook: V5 `payment_events`, `WebhookSignatureVerifier`, `POST /api/payments/webhook`, `OrderPayments.markPaid` CAS | Done |
 | M1 | Auth and roles (JWT), validation, one error format | Auth and roles done (Phase 2); validation grows per endpoint |
-| M2 | Order state machine, idempotent order creation | Done (Phase 3); payment flips `payment_status` in Phase 4 |
+| M2 | Order state machine, idempotent order creation | Done (Phase 3) |
 | M3 | Rider locations (Redis GEO + last-seen), 60 s offline | Not started |
 | M4 | Dispatch: nearest rider, 30 s offers, safe under parallel dispatch | Not started |
 | M5 | Live tracking (SSE) with ETA | Not started |
-| M6 | Payments: signed webhook, idempotent, accept only after payment | Not started |
+| M6 | Payments: signed webhook, idempotent, accept only after payment | Done (Phase 4) |
 | M7 | AI support: grounded answers via tool calls, delay classification | Not started |
 | G1 | Integration tests for dispatch races | Not started |
 | G2 | Simulator: 200 orders, 100 moving riders | Not started |
@@ -109,9 +110,9 @@ on Maven Central and the projects' docs (via Firecrawl); the user approved going
 
 ## Next
 
-Phase 4 (payments) per `docs/DESIGN.md`. The webhook sets `orders.payment_status = 'PAID'`; the accept CAS already
-requires it (409 `PAYMENT_PENDING` until then). Phase 5 dispatch listens to `OrderReady` (published inside the READY
-transaction) and sets `rider_id` / `assigned_at`; the rider-side moves already guard on `rider_id = :actor`.
+Phase 5 (rider locations) per `docs/DESIGN.md`: ping endpoint and offline sweeper on the existing `riders:geo` /
+`riders:last_seen` keys. Dispatch (later phase) listens to `OrderReady` (published inside the READY transaction) and
+sets `rider_id` / `assigned_at`; the rider-side moves already guard on `rider_id = :actor`.
 
 ## Known issues
 
@@ -190,3 +191,32 @@ Layout (`order` module):
 - Tests: `OrderStateMachineTest` (every role x from x to), `IdempotencyKeyTest`, `NewOrderTest` (hash), `OrderCreateIT`,
   `OrderTransitionIT` (lifecycle, every illegal pair, cancel matrix, parallel accept, cancel-vs-accept race),
   `OrderReadIT`; `OrderWorld` test helper. 432 tests green.
+
+## Phase 4 (Payments webhook)
+
+Decisions (each confirmed with the user):
+
+| Area | Choice |
+|---|---|
+| Body | SPEC shape `{"id", "type", "data": {"order_id", "amount"}}`. `amount` is decimal currency units (`12.50`), > 0, at most 2 decimals (trailing zeros ignored, so `10.000` = `10.00`), at most 15 integer digits; compared in cents with `orders.total_cents`. |
+| Signature | `X-Signature: t=<unix s>,v1=<hex>`, Stripe-style parsing: parts split on `,` and trimmed, exactly one `t` (1-18 digits), one or more `v1` (64 hex, any case; any may match), unknown keys ignored. `|now - t| <= 300` s on the app `Clock`, checked before the HMAC. HMAC-SHA256(secret, `<t>.` + raw body bytes), `MessageDigest.isEqual`. Every failure: 401 `INVALID_SIGNATURE` with a per-case `detail`. |
+| Check order | signature (401), then body (400 `MALFORMED_REQUEST` / `VALIDATION_FAILED`), then replay (409 `DUPLICATE_EVENT`). Nothing is stored on a 401 or 400. |
+| Outcomes (200 `{event_id, outcome}`) | `APPLIED`, `AMOUNT_MISMATCH`, `UNKNOWN_ORDER` (also a non-UUID `order_id`), `ALREADY_PAID` (a second, distinct event for a paid order), `ORDER_CANCELLED`, `IGNORED_TYPE` (any type other than `payment.succeeded`; its `data` is optional and invalid fields are stored as null). Only `APPLIED` changes the order. |
+| Storage | `payment_events.event_id` text PK; `order_id` text (raw value, no FK); `amount_cents`, `outcome`, `received_at`. |
+| Order event | `order_events` row type `PAYMENT`, actor role `SYSTEM`, `actor_id` NULL (V5 drops NOT NULL), data `{event_id, amount_cents}`. |
+| Secret | `tomato.webhook.secret` = env `TOMATO_WEBHOOK_SECRET`, no default; missing or blank fails startup. Tests use `whsec_aiopen_r2_test`. |
+
+Layout:
+- `payment` module: `WebhookSignatureVerifier` (pure, injected `Clock`), `WebhookProperties` + `PaymentConfig`,
+  `WebhookEventReader` (bytes to `PaymentEvent`, validation), `PaymentService.process` (one transaction:
+  `INSERT INTO payment_events ... ON CONFLICT (event_id) DO NOTHING`, 0 rows is 409; then outcome; then
+  `UPDATE payment_events SET outcome`), `PaymentEventRepository`, `PaymentWebhookController` (open in `SecurityConfig`).
+- `order` module API: `OrderPayments.markPaid(orderId, amountCents, eventId)` returns `MarkPaidResult`. CAS:
+  `UPDATE orders SET payment_status='PAID', updated_at=now(), version=version+1 WHERE id=:id AND payment_status='PENDING'
+  AND status <> 'CANCELLED' AND total_cents=:amount`, affected rows checked; on 0 rows it re-reads to name the reason.
+  Payment never writes `orders` directly. `Money` moved to `common` (shared by both modules).
+- Concurrency: 20 parallel deliveries of one event serialize on the PK (1 x 200, 19 x 409); 20 distinct events for one
+  order give 1 `APPLIED`, 19 `ALREADY_PAID` (the CAS decides).
+- Tests: `WebhookSignatureVerifierTest`, `WebhookPropertiesTest`, `PaymentWebhookIT` (signature, apply + accept gate,
+  replay, races, flagged outcomes, validation); `support.WebhookSigner`. 514 tests green.
+- Env: `TOMATO_WEBHOOK_SECRET` (passed through in docker-compose; required by the app).

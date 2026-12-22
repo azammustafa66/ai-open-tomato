@@ -14,7 +14,7 @@ import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
 
 /** Own context (flag off), so it does not use the shared {@code @IntegrationTest} context. */
-@SpringBootTest(properties = "tomato.eval.enabled=false")
+@SpringBootTest(properties = {"tomato.eval.enabled=false", "tomato.webhook.secret=whsec_aiopen_r2_test"})
 @AutoConfigureMockMvc
 @Import(TestcontainersConfig.class)
 class EvalActorsDisabledIT {

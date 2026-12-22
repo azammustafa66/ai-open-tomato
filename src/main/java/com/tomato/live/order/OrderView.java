@@ -1,6 +1,7 @@
 package com.tomato.live.order;
 
 import com.tomato.live.common.LatLng;
+import com.tomato.live.common.Money;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.List;
