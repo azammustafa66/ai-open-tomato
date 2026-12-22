@@ -34,7 +34,7 @@ class SupportConfigTest {
             assertThat(properties.kitchenDelayAfter()).isEqualTo(Duration.ofMinutes(20));
             assertThat(properties.unassignedAfter()).isEqualTo(Duration.ofMinutes(2));
             assertThat(properties.gemini().model()).isEqualTo("gemini-2.5-flash");
-            assertThat(properties.gemini().timeout()).isEqualTo(Duration.ofSeconds(8));
+            assertThat(properties.gemini().timeout()).isEqualTo(Duration.ofSeconds(20));
             assertThat(properties.gemini().configured()).isFalse();
         });
     }

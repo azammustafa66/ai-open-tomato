@@ -91,7 +91,7 @@ curl -s localhost:8080/api/payments/webhook -H 'Content-Type: application/json' 
 
 - With `GEMINI_API_KEY`: Gemini (`GEMINI_MODEL`) answers using tool calls (`get_order_status`,
   `get_order_timeline`, `get_rider_eta`, `get_delay_reason`) bound to that one order, so every fact comes from the
-  database. The answer is checked against the tools' status; a blank, ungrounded, failed or slow (8 s) answer falls
+  database. The answer is checked against the tools' status; a blank, ungrounded, failed or slow (20 s, `TOMATO_SUPPORT_GEMINI_TIMEOUT`) answer falls
   back to the rules. `source` is `gemini`.
 - Without a key: a rule-based answer from the same facts (`source` = `rules`). Tests and grading work either way.
 

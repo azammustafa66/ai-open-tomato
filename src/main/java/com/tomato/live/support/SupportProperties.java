@@ -35,7 +35,7 @@ public record SupportProperties(
     public record Gemini(
             @DefaultValue("") String apiKey,
             @DefaultValue("gemini-2.5-flash") String model,
-            @DefaultValue("8s") Duration timeout) {
+            @DefaultValue("20s") Duration timeout) {
 
         public Gemini {
             apiKey = apiKey == null ? "" : apiKey.strip();
