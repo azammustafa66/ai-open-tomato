@@ -54,3 +54,10 @@ tomato:
     offer-ttl-seconds: ${OFFER_TTL_SECONDS:30}
     # Background workers polling the dispatch job queue (virtual threads); 0 turns polling off.
     workers: ${DISPATCH_WORKERS:8}
+  tracking:
+    # Average rider speed (km/h) for ETA: haversine distance / speed + a fixed 60 s buffer.
+    avg-speed-kmh: ${AVG_SPEED_KMH:20}
+    # SSE comment sent on every open tracking stream at this interval, so proxies keep idle streams open.
+    heartbeat-interval: 15s
+    # An SSE stream is closed after this long; the client reconnects and gets a fresh snapshot.
+    emitter-timeout: 30m
