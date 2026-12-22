@@ -20,6 +20,7 @@ import org.springframework.context.annotation.Import;
 @SpringBootTest(webEnvironment = WebEnvironment.RANDOM_PORT, properties = {
         "tomato.eval.enabled=true",
         "tomato.dispatch.workers=0",
+        "tomato.support.sweep-enabled=false",
         "tomato.webhook.secret=whsec_aiopen_r2_test",
         "tomato.admin.email=" + IntegrationTest.ADMIN_EMAIL,
         "tomato.admin.password=" + IntegrationTest.ADMIN_PASSWORD,

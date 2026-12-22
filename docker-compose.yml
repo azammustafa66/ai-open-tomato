@@ -36,6 +36,9 @@ services:
       OFFER_TTL_SECONDS: ${OFFER_TTL_SECONDS:-30}
       DISPATCH_WORKERS: ${DISPATCH_WORKERS:-8}
       AVG_SPEED_KMH: ${AVG_SPEED_KMH:-20}
+      # Optional: without a key support answers come from the rules fallback.
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      GEMINI_MODEL: ${GEMINI_MODEL:-gemini-2.5-flash}
     ports:
       - "${APP_HOST_PORT:-8080}:8080"
     depends_on:

@@ -68,6 +68,6 @@ class LocationTrackingListener {
         LocationEvent location = new LocationEvent(route.orderId(), event.riderId(), event.point().lat(),
                 event.point().lng(), seconds.isPresent() ? seconds.getAsLong() : null, event.at());
         return new Publication(route.orderId(),
-                json.writeValueAsString(new Envelope(TrackingEvents.LOCATION, location)));
+                json.writeValueAsString(new Envelope(TrackingEvents.LOCATION, location)), location.etaSeconds());
     }
 }
