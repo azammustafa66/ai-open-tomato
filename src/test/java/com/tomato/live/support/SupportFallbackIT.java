@@ -16,7 +16,7 @@ import org.springframework.context.ApplicationContext;
 import org.springframework.test.web.servlet.MockMvc;
 import tools.jackson.databind.JsonNode;
 
-/** No GEMINI_API_KEY in tests: every answer comes from the rules fallback and must agree with the order API. */
+/** Tests run with OfflineGeminiConfig (every model call fails): every answer comes from the rules fallback and must agree with the order API. */
 @IntegrationTest
 class SupportFallbackIT {
 

@@ -13,10 +13,12 @@ curl -s localhost:8080/actuator/health          # {"status":"UP",...}
 open http://localhost:8080/docs                 # Swagger UI; OpenAPI JSON at /docs/api
 ```
 
-`TOMATO_WEBHOOK_SECRET` is required (the app will not start without it). If host port 5432/6379/8080 is taken, set
-`POSTGRES_HOST_PORT`, `REDIS_HOST_PORT` or `APP_HOST_PORT`. Compose also reads a local `.env` (gitignored).
+`TOMATO_WEBHOOK_SECRET` and `GEMINI_API_KEY` are required (the app will not start without them; put the key in
+a local `.env`, which is gitignored). If host port 5432/6379/8080 is taken, set
+`POSTGRES_HOST_PORT`, `REDIS_HOST_PORT` or `APP_HOST_PORT`. Compose reads the local `.env` itself.
 
-Run locally instead: `docker compose up -d postgres redis`, then `TOMATO_WEBHOOK_SECRET=... ./gradlew bootRun`.
+Run locally instead: `docker compose up -d postgres redis`, then
+`TOMATO_WEBHOOK_SECRET=... GEMINI_API_KEY=... ./gradlew bootRun`.
 
 ## Endpoints
 
@@ -89,11 +91,12 @@ curl -s localhost:8080/api/payments/webhook -H 'Content-Type: application/json' 
 
 `POST /api/support/ask {"order_id","question"}` answers questions like "where is my order?" or "why is it late?".
 
-- With `GEMINI_API_KEY`: Gemini (`GEMINI_MODEL`) answers using tool calls (`get_order_status`,
+- Gemini (`GEMINI_MODEL`, key `GEMINI_API_KEY`, required) answers using tool calls (`get_order_status`,
   `get_order_timeline`, `get_rider_eta`, `get_delay_reason`) bound to that one order, so every fact comes from the
   database. The answer is checked against the tools' status; a blank, ungrounded, failed or slow (20 s, `TOMATO_SUPPORT_GEMINI_TIMEOUT`) answer falls
   back to the rules. `source` is `gemini`.
-- Without a key: a rule-based answer from the same facts (`source` = `rules`). Tests and grading work either way.
+- The rules fallback gives a rule-based answer from the same facts (`source` = `rules`). Tests use a dummy key
+  and a model that always fails (`OfflineGeminiConfig`), so they never call Google and always get the rules.
 
 `facts` always holds what the tools returned, so it matches `GET /api/orders/{id}`. Delay reasons
 (`PAYMENT_PENDING`, `KITCHEN_DELAY`, `NO_RIDER_AVAILABLE`, `RIDER_DELAYED`, `ON_TIME`) are classified every 30 s and
@@ -115,7 +118,7 @@ on each question; ADMIN sees late orders in `GET /api/ops/delays`.
 | `OFFER_TTL_SECONDS` | `30` | Offer lifetime before it expires and goes to the next rider |
 | `DISPATCH_WORKERS` | `8` | Background dispatch worker threads |
 | `AVG_SPEED_KMH` | `20` | Speed used for ETA |
-| `GEMINI_API_KEY` | unset | Turns on Gemini for support; unset means rules only |
+| `GEMINI_API_KEY` | required | Gemini key for support answers; the app does not start without it |
 | `GEMINI_MODEL` | `gemini-3.5-flash-lite` | Gemini model |
 | `SUPPORT_SWEEP_ENABLED` | `true` | Runs the 30 s delay classifier sweep |
 | `POSTGRES_HOST_PORT` / `REDIS_HOST_PORT` / `APP_HOST_PORT` | `5432` / `6379` / `8080` | Compose host ports only |

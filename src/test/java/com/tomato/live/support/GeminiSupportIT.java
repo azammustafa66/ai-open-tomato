@@ -50,7 +50,7 @@ class GeminiSupportIT {
 
     private SupportService serviceWith(ScriptedChatModel model, Duration timeout) {
         return new SupportService(orders, tools, new IntentClassifier(), fallback, grounding,
-                java.util.Optional.of(new GeminiSupportAgent(model, timeout)));
+                new GeminiSupportAgent(model, timeout));
     }
 
     private SupportAnswer ask(ScriptedChatModel model, UUID orderId, String question) {

@@ -367,9 +367,10 @@ Decisions confirmed with the user (on top of DESIGN.md "AI support"):
 | Model | `gemini-3.5-flash-lite` (`GEMINI_MODEL`; the default everywhere: application.yml, `SupportProperties`, docker-compose, tests), temperature 0, 20 s timeout then rules (8 s until Phase 9) |
 
 Decided without asking (minor):
-- The Google GenAI auto-configurations are excluded in `application.yml` (they refuse to start with no key).
-  `SupportConfig` builds `GoogleGenAiChatModel` itself, only when `GEMINI_API_KEY` is non-blank, with no retries:
-  a failure falls back to the rules at once.
+- Changed after Phase 9 (user decision): `GEMINI_API_KEY` is required and the Google GenAI auto-configuration is
+  no longer excluded. Spring AI builds the model from `spring.ai.google.genai.*`; `SupportConfig` wraps it and adds
+  a no-retry `RetryTemplate` (Spring AI's own backs off when one exists), so a failure falls back to the rules at
+  once. Tests use a dummy key (`src/test/resources/config/application.properties`) and `OfflineGeminiConfig`.
 - The answer is checked by `GroundingCheck`: if it uses a phrase for any status other than the one the tools
   returned (e.g. "delivered" on a PICKED_UP order), or if it is blank, the rules answer instead. `facts` are always
   what the tools returned; tools the model skipped are run after it answers.
@@ -399,12 +400,12 @@ Layout:
   (reads and writes the reason), `DelaySweeper`, `OpsDelaysController`, `SupportProperties` (`tomato.support.*`).
 - AI never runs inside an order transaction or on the order or ping paths. The ping path only adds an LPUSH, LTRIM
   and EXPIRE to the existing Redis pipeline (`NoPostgresWritesPerPingIT` green).
-- Env: `GEMINI_API_KEY` (optional), `GEMINI_MODEL`, `SUPPORT_SWEEP_ENABLED` (default true; the test annotations set
+- Env: `GEMINI_API_KEY` (required since the post-Phase 9 refactor), `GEMINI_MODEL`, `SUPPORT_SWEEP_ENABLED` (default true; the test annotations set
   `tomato.support.sweep-enabled=false`, and tests call `DelaySweeper.sweep()` themselves). Both Gemini variables are
   passed through in docker-compose.
 - Tests: `DelayClassifierTest` (every reason, threshold edges, priority), `IntentClassifierTest`,
-  `AnswerTemplatesTest`, `GroundingCheckTest`, `SupportConfigTest` (an agent only with a key; defaults),
-  `SupportFallbackIT` (where / why-late / other match GET /api/orders/{id} for every status, with no key),
+  `AnswerTemplatesTest`, `GroundingCheckTest`, `SupportConfigTest` (agent from the context's ChatModel, no retries, defaults, yml requires the key),
+  `SupportFallbackIT` (where / why-late / other match GET /api/orders/{id} for every status, with the offline model),
   `GeminiSupportIT` (stub `ScriptedChatModel`: which tools were offered and called, facts from the tools, fallback
   on throw, timeout, blank or ungrounded answers, and grounding across every status for both sources),
   `SupportAccessIT` (access matrix, validation, ops admin-only), `OrderDelaysIT` (real rows, sweeper, ops view),

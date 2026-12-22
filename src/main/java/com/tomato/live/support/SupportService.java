@@ -27,10 +27,10 @@ class SupportService {
     private final IntentClassifier intents;
     private final FallbackSupportAgent fallback;
     private final GroundingCheck grounding;
-    private final Optional<GeminiSupportAgent> gemini;
+    private final GeminiSupportAgent gemini;
 
     SupportService(OrderTracking orders, SupportToolsFactory tools, IntentClassifier intents,
-            FallbackSupportAgent fallback, GroundingCheck grounding, Optional<GeminiSupportAgent> gemini) {
+            FallbackSupportAgent fallback, GroundingCheck grounding, GeminiSupportAgent gemini) {
         this.orders = orders;
         this.tools = tools;
         this.intents = intents;
@@ -45,7 +45,7 @@ class SupportService {
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "ORDER_NOT_FOUND", "No such order"));
         SupportTools orderTools = tools.forOrder(order);
         Intent intent = intents.classify(request.question());
-        return gemini.flatMap(agent -> askModel(agent, request.question(), intent, orderTools))
+        return askModel(gemini, request.question(), intent, orderTools)
                 .orElseGet(() -> fallback.answer(intent, orderTools));
     }
 

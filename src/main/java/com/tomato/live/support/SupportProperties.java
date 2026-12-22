@@ -5,8 +5,8 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.boot.context.properties.bind.DefaultValue;
 
 /**
- * {@code tomato.support.*}: the {@link DelayClassifier} thresholds, the background sweep, and Gemini. With no
- * {@code GEMINI_API_KEY} every answer comes from the rules.
+ * {@code tomato.support.*}: the {@link DelayClassifier} thresholds, the background sweep, and the Gemini time
+ * limit. The Gemini key and model are Spring AI's own {@code spring.ai.google.genai.*} settings.
  */
 @ConfigurationProperties("tomato.support")
 public record SupportProperties(
@@ -31,22 +31,11 @@ public record SupportProperties(
         }
     }
 
-    /** {@code tomato.support.gemini.*}: key (env {@code GEMINI_API_KEY}), model and the per-answer time limit. */
-    public record Gemini(
-            @DefaultValue("") String apiKey,
-            @DefaultValue("gemini-3.5-flash-lite") String model,
-            @DefaultValue("20s") Duration timeout) {
+    /** {@code tomato.support.gemini.*}: past {@code timeout} an answer comes from the rules instead. */
+    public record Gemini(@DefaultValue("20s") Duration timeout) {
 
         public Gemini {
-            apiKey = apiKey == null ? "" : apiKey.strip();
-            if (model == null || model.isBlank()) {
-                throw new IllegalArgumentException("tomato.support.gemini.model must not be blank");
-            }
             requirePositive(timeout, "gemini.timeout");
-        }
-
-        public boolean configured() {
-            return !apiKey.isEmpty();
         }
     }
 
