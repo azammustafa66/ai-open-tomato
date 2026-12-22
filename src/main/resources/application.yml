@@ -41,3 +41,6 @@ tomato:
   eval:
     # SPEC.md test hook POST /api/eval/actors. Off unless TOMATO_EVAL_ENABLED=true.
     enabled: ${TOMATO_EVAL_ENABLED:false}
+  webhook:
+    # Payment webhook HMAC secret (SPEC.md: whsec_aiopen_r2_test). Required: startup fails when it is empty.
+    secret: ${TOMATO_WEBHOOK_SECRET:}

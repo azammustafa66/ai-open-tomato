@@ -27,6 +27,8 @@ services:
       DB_PASSWORD: tomato
       REDIS_URL: redis://redis:6379
       TOMATO_EVAL_ENABLED: ${TOMATO_EVAL_ENABLED:-false}
+      # Required: the app refuses to start without it. The evaluation uses whsec_aiopen_r2_test.
+      TOMATO_WEBHOOK_SECRET: ${TOMATO_WEBHOOK_SECRET:-}
       ADMIN_EMAIL: ${ADMIN_EMAIL:-}
       ADMIN_PASSWORD: ${ADMIN_PASSWORD:-}
     ports:

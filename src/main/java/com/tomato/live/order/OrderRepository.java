@@ -111,6 +111,32 @@ class OrderRepository {
         return statement.update();
     }
 
+    /**
+     * The mark-paid compare-and-set: matches only an unpaid, uncancelled order whose total equals the amount.
+     * Returns the affected row count (0 or 1); concurrent payments for one order serialize on the row.
+     */
+    int markPaid(UUID id, long amountCents) {
+        return jdbc.sql("""
+                UPDATE orders SET payment_status = 'PAID', updated_at = now(), version = version + 1
+                WHERE id = :id AND payment_status = 'PENDING' AND status <> 'CANCELLED' AND total_cents = :amount""")
+                .param("id", id)
+                .param("amount", amountCents)
+                .update();
+    }
+
+    /** A PAYMENT audit row: written by the system, so actor_role SYSTEM and no actor id. */
+    void insertPaymentEvent(UUID orderId, String paymentEventId, long amountCents) {
+        jdbc.sql("""
+                INSERT INTO order_events (order_id, type, actor_role, actor_id, data)
+                VALUES (:orderId, :type, 'SYSTEM', NULL,
+                        jsonb_build_object('event_id', CAST(:eventId AS text), 'amount_cents', CAST(:amount AS bigint)))""")
+                .param("orderId", orderId)
+                .param("type", OrderPayments.PAYMENT_EVENT)
+                .param("eventId", paymentEventId)
+                .param("amount", amountCents)
+                .update();
+    }
+
     void insertEvent(UUID orderId, String type, OrderStatus from, OrderStatus to, Role actorRole, UUID actorId) {
         jdbc.sql("""
                 INSERT INTO order_events (order_id, type, from_status, to_status, actor_role, actor_id)

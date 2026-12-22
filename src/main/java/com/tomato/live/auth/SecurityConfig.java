@@ -36,7 +36,8 @@ class SecurityConfig {
                 .requestCache(AbstractHttpConfigurer::disable)
                 .sessionManagement(s -> s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(a -> a
-                        .requestMatchers(HttpMethod.POST, "/api/eval/actors", "/api/auth/register", "/api/auth/login")
+                        .requestMatchers(HttpMethod.POST, "/api/eval/actors", "/api/auth/register", "/api/auth/login",
+                                "/api/payments/webhook")
                         .permitAll()
                         .requestMatchers(HttpMethod.GET, "/docs", "/docs/**", "/swagger-ui.html", "/swagger-ui/**",
                                 "/actuator/health", "/actuator/health/**")

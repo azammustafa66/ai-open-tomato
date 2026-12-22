@@ -18,6 +18,7 @@ import org.springframework.context.annotation.Import;
 @Retention(RetentionPolicy.RUNTIME)
 @SpringBootTest(properties = {
         "tomato.eval.enabled=true",
+        "tomato.webhook.secret=whsec_aiopen_r2_test",
         "tomato.admin.email=" + IntegrationTest.ADMIN_EMAIL,
         "tomato.admin.password=" + IntegrationTest.ADMIN_PASSWORD})
 @AutoConfigureMockMvc
