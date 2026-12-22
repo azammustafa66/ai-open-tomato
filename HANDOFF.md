@@ -525,3 +525,8 @@ Found by the live run, fixed: the Dockerfile copied only the Gradle files and `s
 without `lombok.config` and the generated `SecurityProblemHandler` constructor lost its
 `@Qualifier("handlerExceptionResolver")` (startup failed with two `HandlerExceptionResolver` beans). The Dockerfile
 now copies `lombok.config`. Tests could not catch it: Gradle builds with the config locally.
+
+### Docs: README and ARCHITECTURE (user request)
+- New `ARCHITECTURE.md` at the root covers the whole project: system shape, module table and dependency graph (mermaid, taken from the real imports), layer layout and named interfaces, security and error format, order lifecycle (state diagram), dispatch queue and CAS SQL with an invariants and backstops table, webhook, locations, SSE fan-out, AI support and delay rules, schema V1–V7, Redis keys, testing strategy, deployment and key decisions. Every number in it was checked against `application.yml` or the code constants.
+- `README.md` gained a table of documents, a "Project structure" tree and an "Architecture in brief" section that links to ARCHITECTURE.md. Endpoints, env vars, SSE, webhook and simulator sections are unchanged.
+- Decided without asking: ARCHITECTURE.md describes the code as it is now, and `docs/DESIGN.md` stays as the historical plan (not merged or deleted).
