@@ -17,6 +17,7 @@ final class PasswordPolicy {
         if (password.getBytes(StandardCharsets.UTF_8).length > MAX_BYTES) {
             return false;
         }
+
         return password.codePoints().anyMatch(Character::isLetter)
                 && password.codePoints().anyMatch(Character::isDigit);
     }

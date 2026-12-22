@@ -44,3 +44,6 @@ tomato:
   webhook:
     # Payment webhook HMAC secret (SPEC.md: whsec_aiopen_r2_test). Required: startup fails when it is empty.
     secret: ${TOMATO_WEBHOOK_SECRET:}
+  location:
+    # Seconds of silence after which a rider is offline (swept from Redis, skipped by NearbyRiders).
+    offline-seconds: ${RIDER_OFFLINE_SECONDS:60}
