@@ -3,6 +3,8 @@ package com.tomato.live.order;
 import java.time.Clock;
 import java.util.Optional;
 import java.util.UUID;
+import lombok.AccessLevel;
+import lombok.RequiredArgsConstructor;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -13,6 +15,7 @@ import org.springframework.transaction.annotation.Transactional;
  * together. A successful assignment publishes {@link RiderAssigned} in that transaction.
  */
 @Service
+@RequiredArgsConstructor(access = AccessLevel.PACKAGE)
 public class OrderAssignment {
 
     static final String RIDER_ASSIGNED_EVENT = "RIDER_ASSIGNED";
@@ -20,12 +23,6 @@ public class OrderAssignment {
     private final OrderRepository orders;
     private final ApplicationEventPublisher events;
     private final Clock clock;
-
-    OrderAssignment(OrderRepository orders, ApplicationEventPublisher events, Clock clock) {
-        this.orders = orders;
-        this.events = events;
-        this.clock = clock;
-    }
 
     /**
      * Compare-and-set: sets the rider only while the order is READY with no rider. True when it matched, and

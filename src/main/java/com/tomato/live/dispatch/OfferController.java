@@ -5,6 +5,7 @@ import com.tomato.live.common.ApiException;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import java.util.UUID;
+import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -15,16 +16,13 @@ import org.springframework.web.bind.annotation.RestController;
 
 @RestController
 @Tag(name = "Offers", description = "Delivery offers made to riders by the dispatch workers")
+@RequiredArgsConstructor
 class OfferController {
 
     static final String FORBIDDEN = "FORBIDDEN";
     static final String NOT_YOUR_RIDER = "You can only see and accept your own offers";
 
     private final OfferService service;
-
-    OfferController(OfferService service) {
-        this.service = service;
-    }
 
     @GetMapping("/api/riders/{id}/offers")
     @PreAuthorize("hasRole('RIDER')")

@@ -3,6 +3,7 @@ package com.tomato.live.dispatch;
 import java.time.Duration;
 import java.util.List;
 import java.util.UUID;
+import lombok.RequiredArgsConstructor;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
 
@@ -12,13 +13,10 @@ import org.springframework.stereotype.Repository;
  * time is the database's {@code now()}.
  */
 @Repository
+@RequiredArgsConstructor
 class DispatchJobs {
 
     private final JdbcClient jdbc;
-
-    DispatchJobs(JdbcClient jdbc) {
-        this.jdbc = jdbc;
-    }
 
     /** Idempotent: an order has at most one DISPATCH job. */
     void enqueueDispatch(UUID orderId) {

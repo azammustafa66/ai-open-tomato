@@ -6,8 +6,8 @@ import com.tomato.live.common.ApiException;
 import com.tomato.live.order.OrderTracking;
 import com.tomato.live.order.TrackedOrder;
 import java.util.Optional;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 
@@ -18,9 +18,9 @@ import org.springframework.stereotype.Service;
  * transactional: the model call never holds a database transaction open.
  */
 @Service
+@RequiredArgsConstructor
+@Slf4j
 class SupportService {
-
-    private static final Logger log = LoggerFactory.getLogger(SupportService.class);
 
     private final OrderTracking orders;
     private final SupportToolsFactory tools;
@@ -28,16 +28,6 @@ class SupportService {
     private final FallbackSupportAgent fallback;
     private final GroundingCheck grounding;
     private final GeminiSupportAgent gemini;
-
-    SupportService(OrderTracking orders, SupportToolsFactory tools, IntentClassifier intents,
-            FallbackSupportAgent fallback, GroundingCheck grounding, GeminiSupportAgent gemini) {
-        this.orders = orders;
-        this.tools = tools;
-        this.intents = intents;
-        this.fallback = fallback;
-        this.grounding = grounding;
-        this.gemini = gemini;
-    }
 
     SupportAnswer ask(CurrentActor actor, AskRequest request) {
         TrackedOrder order = orders.find(request.orderId())

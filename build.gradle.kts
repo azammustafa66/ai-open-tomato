@@ -46,6 +46,11 @@ dependencies {
     // AI support (M7): Gemini through Spring AI's Google GenAI starter; version from the Spring AI BOM (2.0.4).
     implementation("org.springframework.ai:spring-ai-starter-model-google-genai")
     runtimeOnly("org.postgresql:postgresql")
+    // Lombok (version from Spring Boot's dependency management): constructors and loggers. Settings in lombok.config.
+    compileOnly("org.projectlombok:lombok")
+    annotationProcessor("org.projectlombok:lombok")
+    testCompileOnly("org.projectlombok:lombok")
+    testAnnotationProcessor("org.projectlombok:lombok")
 
     testImplementation("org.springframework.boot:spring-boot-starter-test")
     testImplementation("org.springframework.boot:spring-boot-starter-webmvc-test")

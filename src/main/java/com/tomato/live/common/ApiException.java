@@ -2,6 +2,8 @@ package com.tomato.live.common;
 
 import java.util.List;
 import java.util.Objects;
+import lombok.Getter;
+import lombok.experimental.Accessors;
 import org.springframework.http.HttpStatus;
 
 /**
@@ -9,6 +11,8 @@ import org.springframework.http.HttpStatus;
  * as an RFC 9457 problem: {@code status}, {@code code}, {@code detail} (the message) and, when present,
  * {@code errors[{field, message}]}.
  */
+@Getter
+@Accessors(fluent = true)
 public class ApiException extends RuntimeException {
 
     private final HttpStatus status;
@@ -36,17 +40,5 @@ public class ApiException extends RuntimeException {
     public static ApiException malformedRequest() {
         return new ApiException(HttpStatus.BAD_REQUEST, GlobalProblemHandler.MALFORMED_REQUEST,
                 GlobalProblemHandler.MALFORMED_DETAIL);
-    }
-
-    public HttpStatus status() {
-        return status;
-    }
-
-    public String code() {
-        return code;
-    }
-
-    public List<FieldViolation> errors() {
-        return errors;
     }
 }

@@ -17,6 +17,7 @@ import java.util.concurrent.ThreadLocalRandom;
 import java.util.function.Supplier;
 import java.util.random.RandomGenerator;
 import java.util.stream.IntStream;
+import lombok.RequiredArgsConstructor;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -29,6 +30,7 @@ import org.springframework.transaction.support.TransactionTemplate;
  */
 @Service
 @ConditionalOnProperty(name = EvalActorsController.ENABLED_PROPERTY, havingValue = "true")
+@RequiredArgsConstructor
 class EvalActorsService {
 
     static final double RIDER_SPREAD_METERS = 2_000;
@@ -42,17 +44,6 @@ class EvalActorsService {
     private final JwtService jwt;
     private final TransactionTemplate tx;
     private final Clock clock;
-
-    EvalActorsService(UserAccounts users, RiderRegistry riders, RestaurantDirectory restaurants,
-            RiderLocationStore locations, JwtService jwt, TransactionTemplate tx, Clock clock) {
-        this.users = users;
-        this.riders = riders;
-        this.restaurants = restaurants;
-        this.locations = locations;
-        this.jwt = jwt;
-        this.tx = tx;
-        this.clock = clock;
-    }
 
     private record SeededRider(RiderActor actor, RiderPosition position) {}
 

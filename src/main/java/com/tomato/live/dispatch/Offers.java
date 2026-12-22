@@ -6,6 +6,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
+import lombok.RequiredArgsConstructor;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
 
@@ -14,13 +15,10 @@ import org.springframework.stereotype.Repository;
  * {@code expires_at} against the database clock); callers check the affected rows.
  */
 @Repository
+@RequiredArgsConstructor
 class Offers {
 
     private final JdbcClient jdbc;
-
-    Offers(JdbcClient jdbc) {
-        this.jdbc = jdbc;
-    }
 
     /**
      * Inserts a PENDING offer only while the order is READY with no rider, holding a share lock on the order

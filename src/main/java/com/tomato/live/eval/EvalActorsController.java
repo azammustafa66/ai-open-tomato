@@ -4,6 +4,7 @@ import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.security.SecurityRequirements;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
+import lombok.RequiredArgsConstructor;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -18,15 +19,12 @@ import org.springframework.web.bind.annotation.RestController;
 @RequestMapping("/api/eval")
 @ConditionalOnProperty(name = EvalActorsController.ENABLED_PROPERTY, havingValue = "true")
 @Tag(name = "Eval hooks", description = "Test-only endpoints, enabled with TOMATO_EVAL_ENABLED=true")
+@RequiredArgsConstructor
 class EvalActorsController {
 
     static final String ENABLED_PROPERTY = "tomato.eval.enabled";
 
     private final EvalActorsService service;
-
-    EvalActorsController(EvalActorsService service) {
-        this.service = service;
-    }
 
     @PostMapping("/actors")
     @SecurityRequirements

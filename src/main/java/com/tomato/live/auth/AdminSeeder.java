@@ -8,8 +8,8 @@ import jakarta.validation.constraints.Size;
 import java.util.Comparator;
 import java.util.Set;
 import java.util.stream.Collectors;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.boot.ApplicationArguments;
 import org.springframework.boot.ApplicationRunner;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -20,6 +20,8 @@ import org.springframework.stereotype.Component;
  * taken yet. An existing account is never changed. Half or invalid configuration stops startup.
  */
 @Component
+@RequiredArgsConstructor
+@Slf4j
 class AdminSeeder implements ApplicationRunner {
 
     enum Outcome { SKIPPED, CREATED, ALREADY_PRESENT }
@@ -28,19 +30,10 @@ class AdminSeeder implements ApplicationRunner {
             @NotBlank @Email @Size(max = RegisterRequest.MAX_EMAIL_LENGTH) String email,
             @NotBlank @StrongPassword String password) {}
 
-    private static final Logger log = LoggerFactory.getLogger(AdminSeeder.class);
-
     private final AdminProperties properties;
     private final UserAccounts accounts;
     private final PasswordEncoder encoder;
     private final Validator validator;
-
-    AdminSeeder(AdminProperties properties, UserAccounts accounts, PasswordEncoder encoder, Validator validator) {
-        this.properties = properties;
-        this.accounts = accounts;
-        this.encoder = encoder;
-        this.validator = validator;
-    }
 
     @Override
     public void run(ApplicationArguments args) {

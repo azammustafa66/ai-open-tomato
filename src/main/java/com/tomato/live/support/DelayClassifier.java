@@ -10,6 +10,7 @@ import java.time.Instant;
 import java.util.EnumSet;
 import java.util.List;
 import java.util.Set;
+import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
 /**
@@ -26,6 +27,7 @@ import org.springframework.stereotype.Component;
  * otherwise ON_TIME. A finished order is always ON_TIME. Every threshold is exclusive: exactly at it is on time.
  */
 @Component
+@RequiredArgsConstructor
 class DelayClassifier {
 
     static final int MIN_DISPATCH_RETRIES = 2;
@@ -35,10 +37,6 @@ class DelayClassifier {
     private static final Set<OrderStatus> AFTER_KITCHEN = EnumSet.of(OrderStatus.READY, OrderStatus.PICKED_UP);
 
     private final SupportProperties properties;
-
-    DelayClassifier(SupportProperties properties) {
-        this.properties = properties;
-    }
 
     DelayReason classify(OrderFacts order, DispatchStats dispatch, List<Long> etaSamples, Instant now) {
         if (FINISHED.contains(order.status())) {

@@ -2,8 +2,7 @@ package com.tomato.live.common;
 
 import java.util.List;
 import java.util.Map;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.HttpStatusCode;
@@ -24,6 +23,7 @@ import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExcep
  * through {@link #handleExceptionInternal} so they get the same shape as our own {@link ApiException}s.
  */
 @RestControllerAdvice
+@Slf4j
 class GlobalProblemHandler extends ResponseEntityExceptionHandler {
 
     static final String VALIDATION_FAILED = "VALIDATION_FAILED";
@@ -34,8 +34,6 @@ class GlobalProblemHandler extends ResponseEntityExceptionHandler {
     private static final String CODE = "code";
     private static final String ERRORS = "errors";
     private static final String GENERIC_500_DETAIL = "An unexpected error occurred";
-
-    private static final Logger log = LoggerFactory.getLogger(GlobalProblemHandler.class);
 
     @ExceptionHandler(ApiException.class)
     ResponseEntity<Object> handleApiException(ApiException ex, WebRequest request) {

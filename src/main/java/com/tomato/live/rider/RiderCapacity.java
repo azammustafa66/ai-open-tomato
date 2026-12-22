@@ -4,6 +4,8 @@ import java.util.Collection;
 import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
+import lombok.AccessLevel;
+import lombok.RequiredArgsConstructor;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Service;
 
@@ -13,13 +15,10 @@ import org.springframework.stereotype.Service;
  * backstop.
  */
 @Service
+@RequiredArgsConstructor(access = AccessLevel.PACKAGE)
 public class RiderCapacity {
 
     private final JdbcClient jdbc;
-
-    RiderCapacity(JdbcClient jdbc) {
-        this.jdbc = jdbc;
-    }
 
     /** Takes one slot. False when the rider is already full (or unknown): nothing changed. */
     public boolean reserve(UUID riderId) {

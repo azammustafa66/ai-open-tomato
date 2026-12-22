@@ -10,11 +10,13 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
+import lombok.RequiredArgsConstructor;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
 
 /** Hand-written SQL for orders, their items, events and idempotency keys. */
 @Repository
+@RequiredArgsConstructor
 class OrderRepository {
 
     /** A stored Idempotency-Key: what was sent with it and which order it created. */
@@ -27,10 +29,6 @@ class OrderRepository {
             Transition.Party.RIDER, "rider_id");
 
     private final JdbcClient jdbc;
-
-    OrderRepository(JdbcClient jdbc) {
-        this.jdbc = jdbc;
-    }
 
     /**
      * Claims the key for a new order. Concurrent claims of one key serialize on the primary key: the loser

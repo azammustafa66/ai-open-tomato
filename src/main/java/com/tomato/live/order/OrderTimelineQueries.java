@@ -7,20 +7,18 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import lombok.RequiredArgsConstructor;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
 
 /** The SQL behind {@link OrderTimeline}. */
 @Repository
+@RequiredArgsConstructor
 class OrderTimelineQueries {
 
     private static final String ACTIVE = "status NOT IN ('DELIVERED', 'CANCELLED')";
 
     private final JdbcClient jdbc;
-
-    OrderTimelineQueries(JdbcClient jdbc) {
-        this.jdbc = jdbc;
-    }
 
     Optional<OrderFacts> order(UUID orderId) {
         return jdbc.sql("""

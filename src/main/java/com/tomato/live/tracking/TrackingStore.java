@@ -13,6 +13,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.function.Consumer;
+import lombok.RequiredArgsConstructor;
 import org.springframework.data.redis.core.RedisOperations;
 import org.springframework.data.redis.core.SessionCallback;
 import org.springframework.data.redis.core.StringRedisTemplate;
@@ -29,6 +30,7 @@ import org.springframework.stereotype.Component;
  * </ul>
  */
 @Component
+@RequiredArgsConstructor
 class TrackingStore {
 
     /** The track hash, parsed. {@code delivery} is null for a pickup order. */
@@ -55,10 +57,6 @@ class TrackingStore {
     private static final String DELIVERY_LNG = "delivery_lng";
 
     private final StringRedisTemplate redis;
-
-    TrackingStore(StringRedisTemplate redis) {
-        this.redis = redis;
-    }
 
     static String activeOrdersKey(UUID riderId) {
         return "rider:" + riderId + ":active_orders";

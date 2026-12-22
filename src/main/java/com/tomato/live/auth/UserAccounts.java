@@ -2,18 +2,17 @@ package com.tomato.live.auth;
 
 import java.util.Optional;
 import java.util.UUID;
+import lombok.AccessLevel;
+import lombok.RequiredArgsConstructor;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Service;
 
 /** Rows in {@code users}: token-only actors (eval hook) and email/password accounts. Emails arrive normalised. */
 @Service
+@RequiredArgsConstructor(access = AccessLevel.PACKAGE)
 public class UserAccounts {
 
     private final JdbcClient jdbc;
-
-    UserAccounts(JdbcClient jdbc) {
-        this.jdbc = jdbc;
-    }
 
     /** A user with no email or password: it can only act through a token issued for it. */
     public UUID createTokenOnly(Role role) {

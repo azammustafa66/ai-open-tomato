@@ -3,18 +3,17 @@ package com.tomato.live.restaurant;
 import com.tomato.live.common.GeoPoint;
 import java.util.Optional;
 import java.util.UUID;
+import lombok.AccessLevel;
+import lombok.RequiredArgsConstructor;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Service;
 
 /** Creates restaurants and answers where they are (the pickup point dispatch searches around). */
 @Service
+@RequiredArgsConstructor(access = AccessLevel.PACKAGE)
 public class RestaurantDirectory {
 
     private final JdbcClient jdbc;
-
-    RestaurantDirectory(JdbcClient jdbc) {
-        this.jdbc = jdbc;
-    }
 
     /** A restaurant at a fixed location, owned by an existing RESTAURANT user. */
     public UUID register(UUID userId, String name, GeoPoint location) {

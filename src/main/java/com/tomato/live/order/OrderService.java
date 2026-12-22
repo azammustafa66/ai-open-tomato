@@ -5,6 +5,7 @@ import com.tomato.live.common.ApiException;
 import com.tomato.live.restaurant.RestaurantDirectory;
 import java.time.Instant;
 import java.util.UUID;
+import lombok.RequiredArgsConstructor;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -12,6 +13,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 /** Creates orders idempotently, moves them through the lifecycle with compare-and-set, and reads them. */
 @Service
+@RequiredArgsConstructor
 class OrderService {
 
     /** The order a create call answers with; {@code replayed} when an earlier call with the same key made it. */
@@ -24,12 +26,6 @@ class OrderService {
     private final OrderRepository orders;
     private final RestaurantDirectory restaurants;
     private final ApplicationEventPublisher events;
-
-    OrderService(OrderRepository orders, RestaurantDirectory restaurants, ApplicationEventPublisher events) {
-        this.orders = orders;
-        this.restaurants = restaurants;
-        this.events = events;
-    }
 
     /**
      * One transaction: claim the key first, then create. Any failure after the claim (unknown restaurant)

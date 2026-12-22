@@ -3,6 +3,7 @@ package com.tomato.live.dispatch;
 import com.tomato.live.rider.RiderCapacity;
 import java.util.Optional;
 import java.util.UUID;
+import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -11,17 +12,12 @@ import org.springframework.transaction.annotation.Transactional;
  * and the order goes back on the queue for the next-nearest rider. An offer already decided makes it a no-op.
  */
 @Component
+@RequiredArgsConstructor
 class OfferTimeouts {
 
     private final Offers offers;
     private final DispatchJobs jobs;
     private final RiderCapacity capacity;
-
-    OfferTimeouts(Offers offers, DispatchJobs jobs, RiderCapacity capacity) {
-        this.offers = offers;
-        this.jobs = jobs;
-        this.capacity = capacity;
-    }
 
     /** Lock order: order -> offer -> rider -> jobs, the same as accept. */
     @Transactional

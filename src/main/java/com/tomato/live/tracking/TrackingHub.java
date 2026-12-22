@@ -7,8 +7,8 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.locks.ReentrantLock;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.redis.connection.Message;
 import org.springframework.data.redis.connection.MessageListener;
 import org.springframework.data.redis.listener.ChannelTopic;
@@ -24,9 +24,10 @@ import tools.jackson.databind.ObjectMapper;
  * published it, is queued to this instance's subscribers of that order and nowhere else.
  */
 @Component
+@RequiredArgsConstructor
+@Slf4j
 class TrackingHub implements MessageListener {
 
-    private static final Logger log = LoggerFactory.getLogger(TrackingHub.class);
     private static final String CHANNEL_PREFIX = "order:";
 
     private final RedisMessageListenerContainer container;
@@ -35,11 +36,6 @@ class TrackingHub implements MessageListener {
     /** Channels this instance holds a SUBSCRIBE on; changed only under {@link #subscriptions}. */
     private final Set<UUID> subscribed = ConcurrentHashMap.newKeySet();
     private final ReentrantLock subscriptions = new ReentrantLock();
-
-    TrackingHub(RedisMessageListenerContainer container, ObjectMapper json) {
-        this.container = container;
-        this.json = json;
-    }
 
     /**
      * Registers the subscriber and returns once the order's channel is subscribed, so nothing published after

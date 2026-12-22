@@ -7,6 +7,7 @@ import com.tomato.live.order.TrackedOrder;
 import com.tomato.live.tracking.OrderEta;
 import java.util.List;
 import java.util.OptionalLong;
+import lombok.RequiredArgsConstructor;
 import org.springframework.ai.tool.annotation.Tool;
 
 /**
@@ -15,6 +16,7 @@ import org.springframework.ai.tool.annotation.Tool;
  * what the model was told. The status is pinned to the one the access check saw. Safe to call from the model's
  * thread and the request's thread.
  */
+@RequiredArgsConstructor
 public final class SupportTools {
 
     /** {@code get_order_status}. */
@@ -37,13 +39,6 @@ public final class SupportTools {
     private OrderFacts loaded;
     private RiderEtaResult eta;
     private DelayReason reason;
-
-    SupportTools(TrackedOrder order, OrderTimeline timeline, OrderEta etas, OrderDelays delays) {
-        this.order = order;
-        this.timeline = timeline;
-        this.etas = etas;
-        this.delays = delays;
-    }
 
     @Tool(name = "get_order_status", description = "The current status of the customer's order (PLACED, "
             + "ACCEPTED, READY, PICKED_UP, DELIVERED or CANCELLED), its payment status, and whether a rider is "

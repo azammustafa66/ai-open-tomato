@@ -9,6 +9,7 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Set;
+import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.ObjectMapper;
@@ -19,6 +20,7 @@ import tools.jackson.databind.ObjectMapper;
  * only for payment.succeeded; other types keep whatever valid data they carry and drop the rest.
  */
 @Component
+@RequiredArgsConstructor
 class WebhookEventReader {
 
     private static final String DATA = "data";
@@ -27,11 +29,6 @@ class WebhookEventReader {
 
     private final ObjectMapper json;
     private final Validator validator;
-
-    WebhookEventReader(ObjectMapper json, Validator validator) {
-        this.json = json;
-        this.validator = validator;
-    }
 
     PaymentEvent read(byte[] body) {
         WebhookRequest request = parse(body);

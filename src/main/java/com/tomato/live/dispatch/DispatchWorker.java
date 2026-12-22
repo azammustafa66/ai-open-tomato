@@ -3,8 +3,7 @@ package com.tomato.live.dispatch;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.context.SmartLifecycle;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -15,13 +14,12 @@ import org.springframework.transaction.support.TransactionTemplate;
  * which any worker picks it up again.
  */
 @Component
+@Slf4j
 class DispatchWorker implements SmartLifecycle {
 
     static final int BATCH = 10;
     static final Duration POLL_INTERVAL = Duration.ofMillis(200);
     static final Duration LEASE = Duration.ofSeconds(15);
-
-    private static final Logger log = LoggerFactory.getLogger(DispatchWorker.class);
 
     private final DispatchJobs jobs;
     private final Dispatcher dispatcher;

@@ -2,6 +2,8 @@ package com.tomato.live.order;
 
 import java.util.Optional;
 import java.util.UUID;
+import lombok.AccessLevel;
+import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -10,15 +12,12 @@ import org.springframework.transaction.annotation.Transactional;
  * Joins the caller's transaction, so the payment event row and the order change commit together.
  */
 @Service
+@RequiredArgsConstructor(access = AccessLevel.PACKAGE)
 public class OrderPayments {
 
     static final String PAYMENT_EVENT = "PAYMENT";
 
     private final OrderRepository orders;
-
-    OrderPayments(OrderRepository orders) {
-        this.orders = orders;
-    }
 
     /**
      * Compare-and-set PENDING to PAID, only while the order is not cancelled and its total equals

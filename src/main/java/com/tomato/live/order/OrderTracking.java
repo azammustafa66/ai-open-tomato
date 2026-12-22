@@ -3,20 +3,18 @@ package com.tomato.live.order;
 import com.tomato.live.restaurant.RestaurantDirectory;
 import java.util.Optional;
 import java.util.UUID;
+import lombok.AccessLevel;
+import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 /** The order module's read API for live tracking: one order with its route. No access check here. */
 @Service
+@RequiredArgsConstructor(access = AccessLevel.PACKAGE)
 public class OrderTracking {
 
     private final OrderRepository orders;
     private final RestaurantDirectory restaurants;
-
-    OrderTracking(OrderRepository orders, RestaurantDirectory restaurants) {
-        this.orders = orders;
-        this.restaurants = restaurants;
-    }
 
     @Transactional(readOnly = true)
     public Optional<TrackedOrder> find(UUID orderId) {

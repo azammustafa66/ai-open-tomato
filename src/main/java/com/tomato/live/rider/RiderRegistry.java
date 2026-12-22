@@ -2,18 +2,17 @@ package com.tomato.live.rider;
 
 import java.util.Optional;
 import java.util.UUID;
+import lombok.AccessLevel;
+import lombok.RequiredArgsConstructor;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Service;
 
 /** Creates riders. Their load is changed only through {@link RiderCapacity}. */
 @Service
+@RequiredArgsConstructor(access = AccessLevel.PACKAGE)
 public class RiderRegistry {
 
     private final JdbcClient jdbc;
-
-    RiderRegistry(JdbcClient jdbc) {
-        this.jdbc = jdbc;
-    }
 
     /** A rider for an existing RIDER user, starting with no load. */
     public UUID register(UUID userId, int capacity) {

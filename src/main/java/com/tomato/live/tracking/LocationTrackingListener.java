@@ -10,8 +10,8 @@ import java.util.OptionalLong;
 import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.context.event.EventListener;
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.ObjectMapper;
@@ -22,19 +22,13 @@ import tools.jackson.databind.ObjectMapper;
  * is logged and the ping still succeeds.
  */
 @Component
+@RequiredArgsConstructor
+@Slf4j
 class LocationTrackingListener {
-
-    private static final Logger log = LoggerFactory.getLogger(LocationTrackingListener.class);
 
     private final TrackingStore store;
     private final EtaCalculator eta;
     private final ObjectMapper json;
-
-    LocationTrackingListener(TrackingStore store, EtaCalculator eta, ObjectMapper json) {
-        this.store = store;
-        this.eta = eta;
-        this.json = json;
-    }
 
     @EventListener
     void onLocation(RiderLocationUpdated event) {

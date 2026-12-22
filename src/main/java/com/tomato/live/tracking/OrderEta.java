@@ -6,6 +6,8 @@ import com.tomato.live.order.TrackedOrder;
 import java.util.List;
 import java.util.OptionalLong;
 import java.util.UUID;
+import lombok.AccessLevel;
+import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
 /**
@@ -13,17 +15,12 @@ import org.springframework.stereotype.Service;
  * the estimates of its last few pings, kept in Redis by {@link TrackingStore}.
  */
 @Service
+@RequiredArgsConstructor(access = AccessLevel.PACKAGE)
 public class OrderEta {
 
     private final RiderLocationStore locations;
     private final EtaCalculator eta;
     private final TrackingStore store;
-
-    OrderEta(RiderLocationStore locations, EtaCalculator eta, TrackingStore store) {
-        this.locations = locations;
-        this.eta = eta;
-        this.store = store;
-    }
 
     /** Empty for a finished order, a pickup order, or an assigned rider with no known position. */
     public OptionalLong etaSeconds(TrackedOrder order) {

@@ -4,6 +4,7 @@ import com.tomato.live.order.OrderReady;
 import com.tomato.live.order.OrderStatus;
 import com.tomato.live.order.OrderStatusChanged;
 import com.tomato.live.rider.RiderCapacity;
+import lombok.RequiredArgsConstructor;
 import org.springframework.context.event.EventListener;
 import org.springframework.stereotype.Component;
 
@@ -13,17 +14,12 @@ import org.springframework.stereotype.Component;
  * held and leaves the queue. The order module never calls dispatch.
  */
 @Component
+@RequiredArgsConstructor
 class OrderLifecycleListener {
 
     private final DispatchJobs jobs;
     private final Offers offers;
     private final RiderCapacity capacity;
-
-    OrderLifecycleListener(DispatchJobs jobs, Offers offers, RiderCapacity capacity) {
-        this.jobs = jobs;
-        this.offers = offers;
-        this.capacity = capacity;
-    }
 
     @EventListener
     void onReady(OrderReady event) {

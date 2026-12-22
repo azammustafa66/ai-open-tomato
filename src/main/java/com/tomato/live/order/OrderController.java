@@ -9,6 +9,7 @@ import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import java.util.UUID;
+import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
@@ -25,17 +26,13 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 @RequestMapping("/api/orders")
 @Tag(name = "Orders", description = "Idempotent order creation, the order lifecycle, and order lookup")
+@RequiredArgsConstructor
 class OrderController {
 
     static final String REPLAYED_HEADER = "Idempotent-Replayed";
 
     private final OrderService service;
     private final JsonBodyReader bodies;
-
-    OrderController(OrderService service, JsonBodyReader bodies) {
-        this.service = service;
-        this.bodies = bodies;
-    }
 
     /**
      * The body is read as bytes and parsed here, after the role check and the Idempotency-Key check, so

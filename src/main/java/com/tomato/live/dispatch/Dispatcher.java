@@ -11,8 +11,8 @@ import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.TransactionStatus;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -23,12 +23,12 @@ import org.springframework.transaction.support.TransactionTemplate;
  * who filled up meanwhile rolls back and the next one is tried. With nobody left the job is retried later.
  */
 @Component
+@RequiredArgsConstructor
+@Slf4j
 class Dispatcher {
 
     static final int CANDIDATES = 20;
     static final Duration RETRY_DELAY = Duration.ofSeconds(5);
-
-    private static final Logger log = LoggerFactory.getLogger(Dispatcher.class);
 
     private enum Attempt { OFFERED, RIDER_FULL, ORDER_TAKEN }
 
@@ -40,18 +40,6 @@ class Dispatcher {
     private final DispatchJobs jobs;
     private final DispatchProperties properties;
     private final TransactionTemplate transactions;
-
-    Dispatcher(OrderAssignment orders, RestaurantDirectory restaurants, NearbyRiders nearby, RiderCapacity capacity,
-            Offers offers, DispatchJobs jobs, DispatchProperties properties, TransactionTemplate transactions) {
-        this.orders = orders;
-        this.restaurants = restaurants;
-        this.nearby = nearby;
-        this.capacity = capacity;
-        this.offers = offers;
-        this.jobs = jobs;
-        this.properties = properties;
-        this.transactions = transactions;
-    }
 
     void run(DispatchJob job) {
         Optional<GeoPoint> pickup = orders.dispatchableRestaurant(job.orderId()).flatMap(restaurants::location);

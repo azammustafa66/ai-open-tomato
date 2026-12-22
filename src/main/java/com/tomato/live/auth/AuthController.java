@@ -4,6 +4,7 @@ import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.security.SecurityRequirements;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
+import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -16,13 +17,10 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 @RequestMapping("/api/auth")
 @Tag(name = "Auth", description = "Email/password accounts and bearer tokens")
+@RequiredArgsConstructor
 class AuthController {
 
     private final AuthService service;
-
-    AuthController(AuthService service) {
-        this.service = service;
-    }
 
     @PostMapping("/register")
     @ResponseStatus(HttpStatus.CREATED)

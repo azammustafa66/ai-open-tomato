@@ -4,6 +4,8 @@ import java.time.Clock;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import lombok.AccessLevel;
+import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -13,15 +15,11 @@ import org.springframework.transaction.annotation.Transactional;
  * label, not a state change.
  */
 @Service
+@RequiredArgsConstructor(access = AccessLevel.PACKAGE)
 public class OrderTimeline {
 
     private final OrderTimelineQueries queries;
     private final Clock clock;
-
-    OrderTimeline(OrderTimelineQueries queries, Clock clock) {
-        this.queries = queries;
-        this.clock = clock;
-    }
 
     @Transactional(readOnly = true)
     public Optional<OrderFacts> find(UUID orderId) {

@@ -1,19 +1,18 @@
 package com.tomato.live.dispatch;
 
 import java.util.UUID;
+import lombok.AccessLevel;
+import lombok.RequiredArgsConstructor;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 /** The dispatch module's read API for support: what dispatch has been through for one order. */
 @Service
+@RequiredArgsConstructor(access = AccessLevel.PACKAGE)
 public class DispatchHistory {
 
     private final JdbcClient jdbc;
-
-    DispatchHistory(JdbcClient jdbc) {
-        this.jdbc = jdbc;
-    }
 
     @Transactional(readOnly = true)
     public DispatchStats stats(UUID orderId) {

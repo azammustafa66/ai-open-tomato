@@ -1,5 +1,6 @@
 package com.tomato.live.tracking;
 
+import lombok.RequiredArgsConstructor;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.boot.data.redis.autoconfigure.RedisMessageListenerContainerConfigurer;
 import org.springframework.context.annotation.Bean;
@@ -12,6 +13,7 @@ import org.springframework.scheduling.config.ScheduledTaskRegistrar;
 
 @Configuration(proxyBeanMethods = false)
 @EnableConfigurationProperties(TrackingProperties.class)
+@RequiredArgsConstructor
 class TrackingConfig implements SchedulingConfigurer {
 
     /**
@@ -22,11 +24,6 @@ class TrackingConfig implements SchedulingConfigurer {
 
     private final TrackingProperties properties;
     private final TrackingHub hub;
-
-    TrackingConfig(TrackingProperties properties, TrackingHub hub) {
-        this.properties = properties;
-        this.hub = hub;
-    }
 
     /**
      * Replaces Boot's {@code redisMessageListenerContainer} (same name, same {@code spring.data.redis.listener.*}

@@ -1,17 +1,15 @@
 package com.tomato.live.payment;
 
+import lombok.RequiredArgsConstructor;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
 
 /** Hand-written SQL for payment_events. */
 @Repository
+@RequiredArgsConstructor
 class PaymentEventRepository {
 
     private final JdbcClient jdbc;
-
-    PaymentEventRepository(JdbcClient jdbc) {
-        this.jdbc = jdbc;
-    }
 
     /**
      * The replay guard. Concurrent claims of one event id serialize on the primary key: the losers wait for

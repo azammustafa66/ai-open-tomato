@@ -11,6 +11,7 @@ import com.tomato.live.tracking.TrackingEvents.SnapshotEvent;
 import java.time.Clock;
 import java.util.OptionalLong;
 import java.util.UUID;
+import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
@@ -18,6 +19,7 @@ import tools.jackson.databind.ObjectMapper;
 
 /** Opens a tracking stream: access check, subscribe, then the snapshot as the stream's first frame. */
 @Service
+@RequiredArgsConstructor
 class TrackingService {
 
     /** Frames a stream may have waiting before its client counts as too slow and is dropped. */
@@ -29,16 +31,6 @@ class TrackingService {
     private final TrackingProperties properties;
     private final ObjectMapper json;
     private final Clock clock;
-
-    TrackingService(OrderTracking orders, OrderEta eta, TrackingHub hub, TrackingProperties properties,
-            ObjectMapper json, Clock clock) {
-        this.orders = orders;
-        this.eta = eta;
-        this.hub = hub;
-        this.properties = properties;
-        this.json = json;
-        this.clock = clock;
-    }
 
     /** 404 ORDER_NOT_FOUND unless the order exists and the caller is its customer or an admin. */
     SseEmitter open(CurrentActor actor, UUID orderId) {

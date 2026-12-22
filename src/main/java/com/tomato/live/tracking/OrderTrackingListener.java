@@ -11,8 +11,8 @@ import com.tomato.live.tracking.TrackingStore.Publication;
 import java.time.Instant;
 import java.util.Optional;
 import java.util.UUID;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.event.TransactionalEventListener;
 import tools.jackson.databind.ObjectMapper;
@@ -23,19 +23,13 @@ import tools.jackson.databind.ObjectMapper;
  * thrown: the change is already committed and the caller must still get its answer.
  */
 @Component
+@RequiredArgsConstructor
+@Slf4j
 class OrderTrackingListener {
-
-    private static final Logger log = LoggerFactory.getLogger(OrderTrackingListener.class);
 
     private final OrderTracking orders;
     private final TrackingStore store;
     private final ObjectMapper json;
-
-    OrderTrackingListener(OrderTracking orders, TrackingStore store, ObjectMapper json) {
-        this.orders = orders;
-        this.store = store;
-        this.json = json;
-    }
 
     @TransactionalEventListener
     void onAssigned(RiderAssigned event) {

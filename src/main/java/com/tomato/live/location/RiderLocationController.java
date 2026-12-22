@@ -11,6 +11,7 @@ import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import java.util.List;
 import java.util.UUID;
+import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
@@ -23,6 +24,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 @RestController
 @Tag(name = "Rider locations", description = "High-frequency rider position pings, stored only in Redis")
+@RequiredArgsConstructor
 class RiderLocationController {
 
     static final String FORBIDDEN = "FORBIDDEN";
@@ -32,11 +34,6 @@ class RiderLocationController {
 
     private final RiderLocationService service;
     private final JsonBodyReader bodies;
-
-    RiderLocationController(RiderLocationService service, JsonBodyReader bodies) {
-        this.service = service;
-        this.bodies = bodies;
-    }
 
     /** Errors in order: 401, 403 role, 403 not your id, 400 malformed body, 400 invalid coordinates. */
     @PostMapping(path = "/api/riders/{id}/location", consumes = MediaType.ALL_VALUE)

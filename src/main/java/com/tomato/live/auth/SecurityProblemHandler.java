@@ -3,8 +3,8 @@ package com.tomato.live.auth;
 import com.tomato.live.common.ApiException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
@@ -21,17 +21,15 @@ import org.springframework.web.servlet.HandlerExceptionResolver;
  * {@link ApiException} to the MVC exception resolvers (and so to the global problem handler).
  */
 @Component
+@RequiredArgsConstructor
+@Slf4j
 class SecurityProblemHandler implements AuthenticationEntryPoint, AccessDeniedHandler {
 
     static final String UNAUTHORIZED = "UNAUTHORIZED";
     static final String FORBIDDEN = "FORBIDDEN";
-    private static final Logger log = LoggerFactory.getLogger(SecurityProblemHandler.class);
 
+    @Qualifier("handlerExceptionResolver")
     private final HandlerExceptionResolver resolver;
-
-    SecurityProblemHandler(@Qualifier("handlerExceptionResolver") HandlerExceptionResolver resolver) {
-        this.resolver = resolver;
-    }
 
     @Override
     public void commence(HttpServletRequest request, HttpServletResponse response, AuthenticationException ex) {

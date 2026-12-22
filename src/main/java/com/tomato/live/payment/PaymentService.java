@@ -5,6 +5,7 @@ import com.tomato.live.order.OrderPayments;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.regex.Pattern;
+import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -15,6 +16,7 @@ import org.springframework.transaction.annotation.Transactional;
  * module's {@link OrderPayments} API for payment.succeeded), and store the outcome.
  */
 @Service
+@RequiredArgsConstructor
 class PaymentService {
 
     static final String DUPLICATE_EVENT = "DUPLICATE_EVENT";
@@ -25,11 +27,6 @@ class PaymentService {
 
     private final PaymentEventRepository events;
     private final OrderPayments orders;
-
-    PaymentService(PaymentEventRepository events, OrderPayments orders) {
-        this.events = events;
-        this.orders = orders;
-    }
 
     @Transactional
     PaymentOutcome process(PaymentEvent event) {

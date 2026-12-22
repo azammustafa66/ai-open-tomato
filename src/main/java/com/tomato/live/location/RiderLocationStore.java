@@ -8,6 +8,8 @@ import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import lombok.AccessLevel;
+import lombok.RequiredArgsConstructor;
 import org.springframework.data.geo.Distance;
 import org.springframework.data.geo.GeoResult;
 import org.springframework.data.redis.connection.RedisGeoCommands.DistanceUnit;
@@ -26,6 +28,7 @@ import tools.jackson.databind.ObjectMapper;
  * {@code riders:last_seen} (sorted set, score = epoch ms of the last ping). A ping is never a Postgres write.
  */
 @Service
+@RequiredArgsConstructor(access = AccessLevel.PACKAGE)
 public class RiderLocationStore {
 
     static final String GEO_KEY = "riders:geo";
@@ -47,11 +50,6 @@ public class RiderLocationStore {
 
     private final StringRedisTemplate redis;
     private final ObjectMapper json;
-
-    RiderLocationStore(StringRedisTemplate redis, ObjectMapper json) {
-        this.redis = redis;
-        this.json = json;
-    }
 
     /** Bulk placement (eval seeding): GEOADD + ZADD per rider, one pipeline, no PUBLISH. */
     public void recordAll(List<RiderPosition> positions, Instant at) {

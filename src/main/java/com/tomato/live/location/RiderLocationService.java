@@ -4,22 +4,18 @@ import com.tomato.live.common.GeoPoint;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.UUID;
+import lombok.RequiredArgsConstructor;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 
 /** Records a ping in Redis only, then announces it. No database access on this path. */
 @Service
+@RequiredArgsConstructor
 class RiderLocationService {
 
     private final RiderLocationStore store;
     private final ApplicationEventPublisher events;
     private final Clock clock;
-
-    RiderLocationService(RiderLocationStore store, ApplicationEventPublisher events, Clock clock) {
-        this.store = store;
-        this.events = events;
-        this.clock = clock;
-    }
 
     void ping(UUID riderId, GeoPoint point) {
         Instant at = Instant.ofEpochMilli(clock.millis());

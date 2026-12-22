@@ -4,12 +4,14 @@ import com.tomato.live.common.ApiException;
 import com.tomato.live.order.OrderAssignment;
 import com.tomato.live.rider.RiderCapacity;
 import java.util.UUID;
+import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 /** A rider's offers: listing them and accepting one. */
 @Service
+@RequiredArgsConstructor
 class OfferService {
 
     static final String OFFER_NOT_FOUND = "OFFER_NOT_FOUND";
@@ -19,13 +21,6 @@ class OfferService {
     private final DispatchJobs jobs;
     private final OrderAssignment orders;
     private final RiderCapacity capacity;
-
-    OfferService(Offers offers, DispatchJobs jobs, OrderAssignment orders, RiderCapacity capacity) {
-        this.offers = offers;
-        this.jobs = jobs;
-        this.orders = orders;
-        this.capacity = capacity;
-    }
 
     @Transactional(readOnly = true)
     RiderOffers pending(UUID riderId) {

@@ -6,6 +6,7 @@ import com.tomato.live.order.OrderTimeline;
 import com.tomato.live.tracking.OrderEta;
 import java.time.Clock;
 import java.util.UUID;
+import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
 /**
@@ -13,6 +14,7 @@ import org.springframework.stereotype.Service;
  * itself: each read and the guarded write are their own short transactions, never an order transaction.
  */
 @Service
+@RequiredArgsConstructor
 class OrderDelays {
 
     private final OrderTimeline orders;
@@ -20,15 +22,6 @@ class OrderDelays {
     private final OrderEta etas;
     private final DelayClassifier classifier;
     private final Clock clock;
-
-    OrderDelays(OrderTimeline orders, DispatchHistory dispatch, OrderEta etas, DelayClassifier classifier,
-            Clock clock) {
-        this.orders = orders;
-        this.dispatch = dispatch;
-        this.etas = etas;
-        this.classifier = classifier;
-        this.clock = clock;
-    }
 
     /** The order's reason now. Written for an active order; a finished order keeps the reason it last had. */
     DelayReason refresh(UUID orderId) {

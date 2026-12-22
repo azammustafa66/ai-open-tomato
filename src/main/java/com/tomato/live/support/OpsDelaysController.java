@@ -10,6 +10,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.stream.Collectors;
+import lombok.RequiredArgsConstructor;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -18,6 +19,7 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 @RequestMapping("/api/ops")
 @Tag(name = "Ops", description = "Operational views for admins")
+@RequiredArgsConstructor
 class OpsDelaysController {
 
     /** The response: every late reason, earliest cause first, even when empty. */
@@ -29,11 +31,6 @@ class OpsDelaysController {
 
     private final OrderTimeline orders;
     private final SupportProperties properties;
-
-    OpsDelaysController(OrderTimeline orders, SupportProperties properties) {
-        this.orders = orders;
-        this.properties = properties;
-    }
 
     @GetMapping("/delays")
     @PreAuthorize("hasRole('ADMIN')")

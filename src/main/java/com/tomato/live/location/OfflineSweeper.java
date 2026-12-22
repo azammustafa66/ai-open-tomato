@@ -2,8 +2,7 @@ package com.tomato.live.location;
 
 import java.time.Clock;
 import java.util.Set;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
@@ -13,11 +12,10 @@ import org.springframework.stereotype.Component;
  * a rider who pings in between is removed while fresh, and is back with their next ping (accepted race).
  */
 @Component
+@Slf4j
 class OfflineSweeper {
 
     static final long SWEEP_INTERVAL_MS = 5_000;
-
-    private static final Logger log = LoggerFactory.getLogger(OfflineSweeper.class);
 
     private final RiderLocationStore store;
     private final OfflinePolicy policy;
