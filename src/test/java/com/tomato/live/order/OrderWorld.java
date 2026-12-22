@@ -40,14 +40,22 @@ public final class OrderWorld {
     }
 
     public Actor restaurant() {
+        return restaurantAt(new GeoPoint(12.97, 77.59));
+    }
+
+    public Actor restaurantAt(GeoPoint location) {
         UUID userId = users.createTokenOnly(Role.RESTAURANT);
-        UUID restaurantId = restaurants.register(userId, "Test Kitchen", new GeoPoint(12.97, 77.59));
+        UUID restaurantId = restaurants.register(userId, "Test Kitchen", location);
         return actor(Role.RESTAURANT, userId, restaurantId);
     }
 
     public Actor rider() {
+        return rider(3);
+    }
+
+    public Actor rider(int capacity) {
         UUID userId = users.createTokenOnly(Role.RIDER);
-        return actor(Role.RIDER, userId, riders.register(userId, 3));
+        return actor(Role.RIDER, userId, riders.register(userId, capacity));
     }
 
     public Actor admin() {

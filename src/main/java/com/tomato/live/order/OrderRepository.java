@@ -137,6 +137,27 @@ class OrderRepository {
                 .update();
     }
 
+    /** The assignment compare-and-set: READY with no rider yet. Returns the affected row count (0 or 1). */
+    int assignRider(UUID id, UUID riderId) {
+        return jdbc.sql("""
+                UPDATE orders SET rider_id = :riderId, assigned_at = now(), updated_at = now(), version = version + 1
+                WHERE id = :id AND status = 'READY' AND rider_id IS NULL""")
+                .param("id", id)
+                .param("riderId", riderId)
+                .update();
+    }
+
+    /** A RIDER_ASSIGNED audit row: the rider is the actor; the status does not change. */
+    void insertRiderAssignedEvent(UUID orderId, UUID riderId) {
+        jdbc.sql("""
+                INSERT INTO order_events (order_id, type, actor_role, actor_id, data)
+                VALUES (:orderId, :type, 'RIDER', :riderId, jsonb_build_object('rider_id', CAST(:riderId AS text)))""")
+                .param("orderId", orderId)
+                .param("type", OrderAssignment.RIDER_ASSIGNED_EVENT)
+                .param("riderId", riderId)
+                .update();
+    }
+
     void insertEvent(UUID orderId, String type, OrderStatus from, OrderStatus to, Role actorRole, UUID actorId) {
         jdbc.sql("""
                 INSERT INTO order_events (order_id, type, from_status, to_status, actor_role, actor_id)

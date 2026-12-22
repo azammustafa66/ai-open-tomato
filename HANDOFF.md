@@ -13,14 +13,15 @@ Full brief: `SPEC.md`. Rules: `AGENTS.md`.
 | Phase 3 | Orders + idempotency: V4 migration, `OrderStateMachine` + CAS, `POST /api/orders` (Idempotency-Key), status changes and cancel, `GET /api/orders/{id}` | Done |
 | Phase 4 | Payments webhook: V5 `payment_events`, `WebhookSignatureVerifier`, `POST /api/payments/webhook`, `OrderPayments.markPaid` CAS | Done |
 | Phase 5 | Rider locations: `POST /api/riders/{id}/location`, `OfflineSweeper`, `NearbyRiders`, `RiderLocationUpdated` + `PUBLISH rider-loc` | Done |
+| Phase 6 | Dispatch: V6 `offers` + `dispatch_jobs`, `DispatchWorker` (SKIP LOCKED), offers with 30 s TTL, accept, capacity release | Done |
 | M1 | Auth and roles (JWT), validation, one error format | Auth and roles done (Phase 2); validation grows per endpoint |
 | M2 | Order state machine, idempotent order creation | Done (Phase 3) |
 | M3 | Rider locations (Redis GEO + last-seen), 60 s offline | Done (Phase 5) |
-| M4 | Dispatch: nearest rider, 30 s offers, safe under parallel dispatch | Not started |
+| M4 | Dispatch: nearest rider, 30 s offers, safe under parallel dispatch | Done (Phase 6) |
 | M5 | Live tracking (SSE) with ETA | Not started |
 | M6 | Payments: signed webhook, idempotent, accept only after payment | Done (Phase 4) |
 | M7 | AI support: grounded answers via tool calls, delay classification | Not started |
-| G1 | Integration tests for dispatch races | Not started |
+| G1 | Integration tests for dispatch races | Done (Phase 6: `DispatchRaceIT`) |
 | G2 | Simulator: 200 orders, 100 moving riders | Not started |
 | Bonus | Batching, surge-aware assignment, rate limiting | Not started |
 
@@ -111,9 +112,9 @@ on Maven Central and the projects' docs (via Firecrawl); the user approved going
 
 ## Next
 
-Phase 6 (dispatch) per `docs/DESIGN.md`. Use `location.NearbyRiders.within(restaurantPoint, 5_000, n)`: it returns only
-online riders (last ping < `RIDER_OFFLINE_SECONDS` ago), nearest first. Dispatch listens to `OrderReady` (published
-inside the READY transaction) and sets `rider_id` / `assigned_at`; the rider-side moves already guard on `rider_id = :actor`.
+Phase 7 (live tracking, SSE) per `docs/DESIGN.md`. Inputs ready for it: `location.RiderLocationUpdated` and the
+`rider-loc` Redis channel (Phase 5), `order.OrderStatusChanged` (Phase 3), and `orders.rider_id` / `assigned_at`
+set by `order.OrderAssignment.assign` when a rider accepts (Phase 6, with a `RIDER_ASSIGNED` order event).
 
 ## Known issues
 
@@ -253,3 +254,49 @@ Layout:
   `NearbyRiders` / `OfflineSweeper` with `Clock.fixed` at year 2100 and a random centre per test, so the real
   scheduled sweeper and other tests never touch their riders. 581 tests green.
 - Env: `RIDER_OFFLINE_SECONDS` (passed through in docker-compose).
+
+## Phase 6 (Dispatch)
+
+Decisions (each confirmed with the user, on top of DESIGN.md's dispatch concurrency design):
+
+| Area | Choice |
+|---|---|
+| Lock order | Every offer flow locks the order row first, then offer, then rider, then job rows. Accept: `SELECT ... FROM orders JOIN offers ... FOR UPDATE OF o` (no row: 404). Offer creation: `INSERT ... SELECT ... FROM orders ... FOR SHARE OF o`. Timeout: `SELECT ... FOR UPDATE` on the order. Cancel/deliver: the order `UPDATE` itself, then the listener. |
+| Module direction | `dispatch` listens to `OrderReady` and `OrderStatusChanged` synchronously inside the order's transaction; `order` never calls `dispatch`. `order.OrderAssignment` (assign CAS + `dispatchableRestaurant`), `rider.RiderCapacity` (reserve/release CAS) and `RestaurantDirectory.location` are the APIs dispatch uses. |
+| Offers list | `GET /api/riders/{id}/offers` is exactly `{"offers":[{"offer_id","order_id"}]}`; only PENDING offers with `expires_at > now()`, oldest first. Accept 200 body `{"offer_id","order_id","state":"ACCEPTED"}`. |
+| Workers | `DISPATCH_WORKERS` (default 8) virtual threads; `@IntegrationTest` sets `tomato.dispatch.workers=0` and tests call `DispatchWorker.runOnce()` themselves. |
+
+Decided without asking (flag it if you disagree): `offers.decided_at` is set exactly when the state leaves PENDING
+(CHECK); a rider who already had an offer for an order (in any state) is not offered it again; the OFFER_TIMEOUT job
+runs at the offer's `expires_at` and, if run early, is put back to that time; an accept on a pending offer whose
+order no longer wants a rider cancels the offer, frees the slot and returns 409.
+
+Layout (`dispatch` module):
+- V6: `offers` (states PENDING/ACCEPTED/EXPIRED/CANCELLED, `expires_at`/`decided_at` from the DB clock; partial
+  unique `offers_one_pending`, `offers_one_accepted`; `offers_pending_by_rider`; `(order_id, rider_id)` index) and
+  `dispatch_jobs` (kind DISPATCH/OFFER_TIMEOUT, `run_at`, `locked_until`, `attempts`; unique DISPATCH per order,
+  unique OFFER_TIMEOUT per offer, index on `run_at`).
+- `OrderLifecycleListener`: READY enqueues DISPATCH (`ON CONFLICT DO NOTHING`); DELIVERED releases the accepted
+  rider's slot; CANCELLED sets PENDING/ACCEPTED offers to CANCELLED, releases each slot, deletes the order's jobs.
+- `DispatchWorker` (SmartLifecycle): poll every 200 ms, claim 10 due jobs with `FOR UPDATE SKIP LOCKED` and a 15 s
+  lease; a failing job is logged and left to its lease. `runOnce()` returns the number claimed.
+- `Dispatcher` (DISPATCH): drop the job if the order is not READY-unassigned; candidates =
+  `NearbyRiders.within(restaurant, DISPATCH_RADIUS_KM, 20)` filtered in SQL to spare capacity and no earlier offer;
+  per candidate, nearest first, one transaction: insert offer (guarded), `load + 1 WHERE load < capacity` (0 rows:
+  roll back, next rider), insert OFFER_TIMEOUT, delete DISPATCH. Nobody: `run_at = now() + 5 s`.
+- `OfferTimeouts` (OFFER_TIMEOUT): lock order, CAS PENDING to EXPIRED with `expires_at <= now()`, release, re-enqueue
+  DISPATCH (next-nearest rider). Already decided: no-op, job deleted.
+- `OfferService.accept`: lock order (404 `OFFER_NOT_FOUND`), CAS PENDING to ACCEPTED with `expires_at > now()`
+  (else 409 `OFFER_NOT_PENDING`), `OrderAssignment.assign` CAS (READY, `rider_id IS NULL`) + `RIDER_ASSIGNED`
+  order event, delete the timeout job. `OfferController`: RIDER only, own id only (403 `FORBIDDEN`).
+- `DispatchProperties`: `tomato.dispatch.radius-km` (`DISPATCH_RADIUS_KM`, 5), `offer-ttl-seconds`
+  (`OFFER_TTL_SECONDS`, 30), `workers` (`DISPATCH_WORKERS`, 8); invalid values fail startup. All passed through in
+  docker-compose.
+- Tests: `DispatchPropertiesTest`, `DispatchFlowIT` (enqueue, nearest, list shape and 401/403, accept, duplicate and
+  late accept 409, expiry re-offers next-nearest, offline/full riders skipped, no rider in range rescheduled then
+  dispatched after a ping, capacity released on DELIVERED and cancel), `DispatchRaceIT` (50 READY orders x 20
+  riders x 8 parallel workers with invariants checked from the DB each round; 100 concurrent accepts give one 200;
+  accept vs cancel and accept vs timeout races, 10 repeats each). `DispatchWorld` fixture. 633 tests green.
+- Smoke-checked on `docker compose up`: V6 migrates, 8 workers start, eval actors to READY order to offer to accept
+  works through the real background workers.
+

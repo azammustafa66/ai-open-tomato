@@ -5,7 +5,7 @@ import java.util.UUID;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Service;
 
-/** Creates riders. Capacity reserve/release (the load compare-and-set) arrives with dispatch in Phase 6. */
+/** Creates riders. Their load is changed only through {@link RiderCapacity}. */
 @Service
 public class RiderRegistry {
 

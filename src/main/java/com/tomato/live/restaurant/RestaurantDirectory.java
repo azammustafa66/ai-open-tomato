@@ -6,7 +6,7 @@ import java.util.UUID;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Service;
 
-/** Creates restaurants. Lookups (pickup location for dispatch and ETA) come in later phases. */
+/** Creates restaurants and answers where they are (the pickup point dispatch searches around). */
 @Service
 public class RestaurantDirectory {
 
@@ -43,6 +43,14 @@ public class RestaurantDirectory {
         return jdbc.sql("SELECT id FROM restaurants WHERE user_id = :userId")
                 .param("userId", userId)
                 .query(UUID.class)
+                .optional();
+    }
+
+    /** Where the restaurant is, if it exists. */
+    public Optional<GeoPoint> location(UUID restaurantId) {
+        return jdbc.sql("SELECT lat, lng FROM restaurants WHERE id = :id")
+                .param("id", restaurantId)
+                .query((rs, n) -> new GeoPoint(rs.getDouble("lat"), rs.getDouble("lng")))
                 .optional();
     }
 }
