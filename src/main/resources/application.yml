@@ -47,3 +47,10 @@ tomato:
   location:
     # Seconds of silence after which a rider is offline (swept from Redis, skipped by NearbyRiders).
     offline-seconds: ${RIDER_OFFLINE_SECONDS:60}
+  dispatch:
+    # Search radius around the restaurant for riders to offer an order to.
+    radius-km: ${DISPATCH_RADIUS_KM:5}
+    # Seconds a rider has to accept an offer before it expires (database clock) and goes to the next rider.
+    offer-ttl-seconds: ${OFFER_TTL_SECONDS:30}
+    # Background workers polling the dispatch job queue (virtual threads); 0 turns polling off.
+    workers: ${DISPATCH_WORKERS:8}
