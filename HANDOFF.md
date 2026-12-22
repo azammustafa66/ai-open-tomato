@@ -15,13 +15,14 @@ Full brief: `SPEC.md`. Rules: `AGENTS.md`.
 | Phase 5 | Rider locations: `POST /api/riders/{id}/location`, `OfflineSweeper`, `NearbyRiders`, `RiderLocationUpdated` + `PUBLISH rider-loc` | Done |
 | Phase 6 | Dispatch: V6 `offers` + `dispatch_jobs`, `DispatchWorker` (SKIP LOCKED), offers with 30 s TTL, accept, capacity release | Done |
 | Phase 7 | Tracking: `GET /api/orders/{id}/track` (SSE), snapshot/status/location events, ETA, Redis pub/sub fan-out per order | Done |
+| Phase 8 | AI support: `POST /api/support/ask` (Gemini tools + rules fallback), `DelayClassifier`, V7 `delay_reason`, `GET /api/ops/delays` | Done |
 | M1 | Auth and roles (JWT), validation, one error format | Auth and roles done (Phase 2); validation grows per endpoint |
 | M2 | Order state machine, idempotent order creation | Done (Phase 3) |
 | M3 | Rider locations (Redis GEO + last-seen), 60 s offline | Done (Phase 5) |
 | M4 | Dispatch: nearest rider, 30 s offers, safe under parallel dispatch | Done (Phase 6) |
 | M5 | Live tracking (SSE) with ETA | Done (Phase 7) |
 | M6 | Payments: signed webhook, idempotent, accept only after payment | Done (Phase 4) |
-| M7 | AI support: grounded answers via tool calls, delay classification | Not started |
+| M7 | AI support: grounded answers via tool calls, delay classification | Done (Phase 8) |
 | G1 | Integration tests for dispatch races | Done (Phase 6: `DispatchRaceIT`) |
 | G2 | Simulator: 200 orders, 100 moving riders | Not started |
 | Bonus | Batching, surge-aware assignment, rate limiting | Not started |
@@ -72,7 +73,7 @@ on Maven Central and the projects' docs (via Firecrawl); the user approved going
 |---|---|---|
 | Spring Boot (plugin + BOM) | 4.1.4 | latest 4.1.x |
 | Spring Framework / Jackson / Flyway / Testcontainers | 7.0.12 / 3.1.9 / 12.4.0 / 2.0.5 | managed by Boot 4.1.4 |
-| Spring AI BOM | 2.0.4 (BOM only; Gemini starter comes in M7) | its root POM sets `spring-boot.version` 4.1.4 |
+| Spring AI BOM + `spring-ai-starter-model-google-genai` | 2.0.4 (google-genai 1.65.0) | its root POM sets `spring-boot.version` 4.1.4; whole suite green on Boot 4.1.4 |
 | Spring Modulith BOM | 2.1.3 | its root POM sets `spring-boot.version` 4.1.3 (same minor) |
 | springdoc-openapi webmvc-ui | 3.2.0 | springdoc FAQ: Boot 4.1.x pairs with 3.1.x to 3.2.x; 3.2.1 and later are built on Boot 4.2 |
 | Gradle (wrapper) / Java | 9.9.4 / 21 | |
@@ -113,9 +114,7 @@ on Maven Central and the projects' docs (via Firecrawl); the user approved going
 
 ## Next
 
-Phase 8 (AI support, M7) per `docs/DESIGN.md`: Spring AI Google GenAI starter, tools, rule-based fallback,
-DelayClassifier, ops endpoint. Facts it can use: `order.OrderTracking.find` (status, rider, restaurant and delivery
-points) and the tracking ETA (`EtaCalculator`, package-private in `tracking`; expose a public API if needed).
+Phase 9 per `docs/DESIGN.md` (G2 simulator: 200 orders, 100 moving riders), then the bonus items if time allows.
 
 ## Known issues
 
@@ -350,3 +349,63 @@ Layout (`tracking` module):
   tracked again); a drain thread stuck in a blocking write to a dead client is bounded only by the servlet write
   timeout; the global subscribe lock serialises first-subscribes during a slow Redis; events published during a
   pub/sub reconnect are lost (no resume, by decision).
+
+## Phase 8 (AI support, M7)
+
+Decisions confirmed with the user (on top of DESIGN.md "AI support"):
+
+| Area | Choice |
+|---|---|
+| When reasons are computed | `DelaySweeper` every 30 s (`tomato.support.sweep-interval`, batch 500) over active orders, plus a refresh on every `ask` |
+| Thresholds (strictly longer is late) | PAYMENT_PENDING unpaid > 5 min after creation; KITCHEN_DELAY ACCEPTED to READY (or to now while ACCEPTED) > 20 min; NO_RIDER_AVAILABLE once READY: >= 1 expired offer, >= 2 dispatch retries, or READY and unassigned > 2 min; RIDER_DELAYED with a rider: last 3 ETA samples strictly growing, by >= 60 s in all |
+| ETA history | Redis LIST `order:{id}:eta`, newest 5 (LPUSH + LTRIM in the ping pipeline), 2 h TTL, deleted on DELIVERED/CANCELLED |
+| Several causes | Earliest in the order's life wins: PAYMENT > KITCHEN > NO_RIDER > RIDER_DELAYED |
+| Model | `gemini-2.5-flash` (`GEMINI_MODEL`), temperature 0, 8 s timeout then rules |
+
+Decided without asking (minor):
+- The Google GenAI auto-configurations are excluded in `application.yml` (they refuse to start with no key).
+  `SupportConfig` builds `GoogleGenAiChatModel` itself, only when `GEMINI_API_KEY` is non-blank, with no retries:
+  a failure falls back to the rules at once.
+- The answer is checked by `GroundingCheck`: if it uses a phrase for any status other than the one the tools
+  returned (e.g. "delivered" on a PICKED_UP order), or if it is blank, the rules answer instead. `facts` are always
+  what the tools returned; tools the model skipped are run after it answers.
+- `question` is 1 to 500 characters. `RESTAURANT` and `RIDER` tokens get the same 404 as a missing order. The
+  ops endpoint is `hasRole('ADMIN')`, so others get 403.
+- `GET /api/ops/delays` returns `{total, reasons:[{reason, count, orders:[{order_id, status, classified_at}]}]}`
+  with all four late reasons in cause order, empty groups included, at most 500 orders.
+- V7: CHECK on `orders.delay_reason` (NULL or one of the five), new `delay_classified_at`, and a partial index on
+  late active orders. The write is `UPDATE ... WHERE status NOT IN (DELIVERED, CANCELLED) AND delay_reason IS
+  DISTINCT FROM :reason`: it does not bump `version` (not an order state change), so `classified_at` is "since".
+- A finished order classifies as ON_TIME and keeps the reason it last had (nothing is written).
+- The kitchen clock starts at the first STATUS_CHANGED to ACCEPTED event, or at `created_at` when there is none.
+  The ready time is `ready_at`, else the READY event.
+- Each tool reads once per question and then repeats its answer, so the model and `facts` cannot disagree.
+
+Layout:
+- New public read APIs (nothing depends on `support`, `ModularityTest` green): `order.OrderTimeline` (`find` gives
+  `OrderFacts` with the `order_events` timeline as `TimelineEvent`s; `activeOrderIds`; `recordDelayReason`;
+  `lateOrders` gives `LateOrder`), `dispatch.DispatchHistory.stats` gives `DispatchStats(expiredOffers,
+  dispatchRetries)`, and `tracking.OrderEta` (`etaSeconds(TrackedOrder)`, `recentEtaSeconds(id)`). `OrderEta` wraps
+  the package-private `EtaCalculator`, and `TrackingService` now uses it too.
+- `support` module: `SupportController` (POST /api/support/ask), `SupportService` (access check, then Gemini or
+  rules; not transactional), `SupportTools` (`@Tool` get_order_status, get_order_timeline, get_rider_eta,
+  get_delay_reason, bound to one order, no id parameter), `GeminiSupportAgent` (ChatClient on a virtual thread,
+  `Future.get(timeout)`, cancel on timeout), `FallbackSupportAgent` + `IntentClassifier` (where / why_late / other,
+  whole words, delay words win) + `AnswerTemplates`, `GroundingCheck`, `DelayClassifier` (pure), `OrderDelays`
+  (reads and writes the reason), `DelaySweeper`, `OpsDelaysController`, `SupportProperties` (`tomato.support.*`).
+- AI never runs inside an order transaction or on the order or ping paths. The ping path only adds an LPUSH, LTRIM
+  and EXPIRE to the existing Redis pipeline (`NoPostgresWritesPerPingIT` green).
+- Env: `GEMINI_API_KEY` (optional), `GEMINI_MODEL`, `SUPPORT_SWEEP_ENABLED` (default true; the test annotations set
+  `tomato.support.sweep-enabled=false`, and tests call `DelaySweeper.sweep()` themselves). Both Gemini variables are
+  passed through in docker-compose.
+- Tests: `DelayClassifierTest` (every reason, threshold edges, priority), `IntentClassifierTest`,
+  `AnswerTemplatesTest`, `GroundingCheckTest`, `SupportConfigTest` (an agent only with a key; defaults),
+  `SupportFallbackIT` (where / why-late / other match GET /api/orders/{id} for every status, with no key),
+  `GeminiSupportIT` (stub `ScriptedChatModel`: which tools were offered and called, facts from the tools, fallback
+  on throw, timeout, blank or ungrounded answers, and grounding across every status for both sources),
+  `SupportAccessIT` (access matrix, validation, ops admin-only), `OrderDelaysIT` (real rows, sweeper, ops view),
+  `EtaHistoryIT`. 822 tests green.
+- Open: a timed-out model call is interrupted, but the Gemini HTTP call may run on until its own client timeout
+  (it holds no lock or transaction). The sweeper does about 4 queries per active order per run, which is fine at
+  this scale; batch them if active orders grow into the thousands.
+

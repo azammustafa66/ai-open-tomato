@@ -4,7 +4,6 @@ import com.tomato.live.auth.CurrentActor;
 import com.tomato.live.auth.Role;
 import com.tomato.live.common.ApiException;
 import com.tomato.live.common.GeoPoint;
-import com.tomato.live.location.RiderLocationStore;
 import com.tomato.live.order.OrderTracking;
 import com.tomato.live.order.TrackedOrder;
 import com.tomato.live.tracking.TrackingEvents.Position;
@@ -25,17 +24,15 @@ class TrackingService {
     static final int QUEUE_CAPACITY = 32;
 
     private final OrderTracking orders;
-    private final RiderLocationStore locations;
-    private final EtaCalculator eta;
+    private final OrderEta eta;
     private final TrackingHub hub;
     private final TrackingProperties properties;
     private final ObjectMapper json;
     private final Clock clock;
 
-    TrackingService(OrderTracking orders, RiderLocationStore locations, EtaCalculator eta, TrackingHub hub,
-            TrackingProperties properties, ObjectMapper json, Clock clock) {
+    TrackingService(OrderTracking orders, OrderEta eta, TrackingHub hub, TrackingProperties properties,
+            ObjectMapper json, Clock clock) {
         this.orders = orders;
-        this.locations = locations;
         this.eta = eta;
         this.hub = hub;
         this.properties = properties;
@@ -72,11 +69,8 @@ class TrackingService {
     }
 
     private Frame snapshotFrame(TrackedOrder order) {
-        // A finished order's rider is serving someone else now: never reveal where they are.
-        boolean live = order.riderId() != null && !EtaCalculator.isFinished(order.status());
-        GeoPoint riderAt = live ? locations.positionOf(order.riderId()).orElse(null) : null;
-        OptionalLong seconds = eta.etaSeconds(order.status(), order.riderId(), riderAt, order.restaurant(),
-                order.delivery());
+        GeoPoint riderAt = eta.riderAt(order);
+        OptionalLong seconds = eta.estimate(order, riderAt);
         SnapshotEvent snapshot = new SnapshotEvent(order.id(), order.status(), order.riderId(),
                 Position.of(riderAt), seconds.isPresent() ? seconds.getAsLong() : null, clock.instant());
         return Frame.event(TrackingEvents.SNAPSHOT, json.writeValueAsString(snapshot),

@@ -42,6 +42,8 @@ dependencies {
     implementation("org.springframework.boot:spring-boot-starter-security")
     // JWT resource server (Nimbus JOSE): verifies the HS256 tokens JwtService issues with the same secret.
     implementation("org.springframework.boot:spring-boot-starter-security-oauth2-resource-server")
+    // AI support (M7): Gemini through Spring AI's Google GenAI starter; version from the Spring AI BOM (2.0.4).
+    implementation("org.springframework.ai:spring-ai-starter-model-google-genai")
     runtimeOnly("org.postgresql:postgresql")
 
     testImplementation("org.springframework.boot:spring-boot-starter-test")

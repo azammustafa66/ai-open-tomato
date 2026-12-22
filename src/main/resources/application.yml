@@ -11,6 +11,15 @@ spring:
       url: ${REDIS_URL:redis://localhost:6379}
   jackson:
     property-naming-strategy: SNAKE_CASE
+  autoconfigure:
+    # The Google GenAI starter's auto-configurations refuse to start without a key; SupportConfig builds the
+    # Gemini chat model itself, only when GEMINI_API_KEY is set.
+    exclude:
+      - org.springframework.ai.model.google.genai.autoconfigure.chat.GoogleGenAiChatAutoConfiguration
+      - org.springframework.ai.model.google.genai.autoconfigure.embedding.GoogleGenAiEmbeddingConnectionAutoConfiguration
+      - org.springframework.ai.model.google.genai.autoconfigure.embedding.GoogleGenAiTextEmbeddingAutoConfiguration
+      - org.springframework.ai.model.google.genai.autoconfigure.image.GoogleGenAiImageConnectionAutoConfiguration
+      - org.springframework.ai.model.google.genai.autoconfigure.image.GoogleGenAiImageAutoConfiguration
 
 server:
   error:
@@ -61,3 +70,21 @@ tomato:
     heartbeat-interval: 15s
     # An SSE stream is closed after this long; the client reconnects and gets a fresh snapshot.
     emitter-timeout: 30m
+  support:
+    # Delay classification thresholds (strictly longer counts as late).
+    payment-pending-after: 5m
+    kitchen-delay-after: 20m
+    unassigned-after: 2m
+    # RIDER_DELAYED: the last 3 ETA samples grow strictly, by at least this much in all.
+    rider-delay-growth: 60s
+    # Background reclassification of active orders for GET /api/ops/delays.
+    sweep-interval: 30s
+    sweep-enabled: ${SUPPORT_SWEEP_ENABLED:true}
+    sweep-batch: 500
+    late-orders-limit: 500
+    gemini:
+      # Optional. Without a key every support answer comes from the rules fallback.
+      api-key: ${GEMINI_API_KEY:}
+      model: ${GEMINI_MODEL:gemini-2.5-flash}
+      # Past this the rules answer instead.
+      timeout: 8s

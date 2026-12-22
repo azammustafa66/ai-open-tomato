@@ -3,6 +3,7 @@ package com.tomato.live.tracking;
 import com.tomato.live.common.GeoPoint;
 import com.tomato.live.order.OrderStatus;
 import com.tomato.live.order.TrackedOrder;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.LinkedHashMap;
@@ -23,6 +24,7 @@ import org.springframework.stereotype.Component;
  *   <li>{@code rider:{riderId}:active_orders}: SET of the rider's undelivered orders, read on every ping;</li>
  *   <li>{@code order:{orderId}:track}: HASH with what the ETA needs ({@code rider_id, status, restaurant_lat/lng,
  *       delivery_lat/lng} when there is a delivery point), so a ping never touches Postgres;</li>
+ *   <li>{@code order:{orderId}:eta}: LIST of the ETAs of the order's last pings, newest first, at most five;</li>
  *   <li>channel {@code order:{orderId}}: every push to that order's streams, on every instance.</li>
  * </ul>
  */
@@ -32,8 +34,18 @@ class TrackingStore {
     /** The track hash, parsed. {@code delivery} is null for a pickup order. */
     record Route(UUID orderId, UUID riderId, OrderStatus status, GeoPoint restaurant, GeoPoint delivery) {}
 
-    /** One message to publish. */
-    record Publication(UUID orderId, String message) {}
+    /** One message to publish, and the ETA it carries (null when none) for the order's ETA history. */
+    record Publication(UUID orderId, String message, Long etaSeconds) {
+
+        Publication(UUID orderId, String message) {
+            this(orderId, message, null);
+        }
+    }
+
+    /** ETA samples kept per order, newest first in Redis. */
+    static final int ETA_HISTORY_SIZE = 5;
+    /** An order's ETA history outlives a missed untrack by at most this long. */
+    static final Duration ETA_HISTORY_TTL = Duration.ofHours(2);
 
     private static final String RIDER_ID = "rider_id";
     private static final String STATUS = "status";
@@ -56,6 +68,10 @@ class TrackingStore {
         return "order:" + orderId + ":track";
     }
 
+    static String etaKey(UUID orderId) {
+        return "order:" + orderId + ":eta";
+    }
+
     static String channel(UUID orderId) {
         return "order:" + orderId;
     }
@@ -70,11 +86,12 @@ class TrackingStore {
         });
     }
 
-    /** SREM from the rider's active set and DEL the track hash. */
+    /** SREM from the rider's active set and DEL the track hash and the ETA history. */
     void untrack(UUID orderId, UUID riderId) {
         pipelined(ops -> {
             ops.opsForSet().remove(activeOrdersKey(riderId), orderId.toString());
             ops.delete(trackKey(orderId));
+            ops.delete(etaKey(orderId));
         });
     }
 
@@ -113,7 +130,36 @@ class TrackingStore {
         if (publications.isEmpty()) {
             return;
         }
-        pipelined(ops -> publications.forEach(p -> ops.convertAndSend(channel(p.orderId()), p.message())));
+        pipelined(ops -> publications.forEach(p -> {
+            ops.convertAndSend(channel(p.orderId()), p.message());
+            if (p.etaSeconds() != null) {
+                String key = etaKey(p.orderId());
+                ops.opsForList().leftPush(key, p.etaSeconds().toString());
+                ops.opsForList().trim(key, 0, ETA_HISTORY_SIZE - 1);
+                ops.expire(key, ETA_HISTORY_TTL);
+            }
+        }));
+    }
+
+    /** LRANGE of the order's ETA history, oldest first. Unreadable entries are skipped. */
+    List<Long> etaHistory(UUID orderId) {
+        List<String> newestFirst = redis.opsForList().range(etaKey(orderId), 0, ETA_HISTORY_SIZE - 1);
+        if (newestFirst == null || newestFirst.isEmpty()) {
+            return List.of();
+        }
+        List<Long> samples = new ArrayList<>(newestFirst.size());
+        for (int i = newestFirst.size() - 1; i >= 0; i--) {
+            parseLong(newestFirst.get(i)).ifPresent(samples::add);
+        }
+        return List.copyOf(samples);
+    }
+
+    private static Optional<Long> parseLong(String text) {
+        try {
+            return Optional.of(Long.parseLong(text));
+        } catch (NumberFormatException e) {
+            return Optional.empty();
+        }
     }
 
     /** Runs {@code commands} in one pipeline and returns their replies in order. */
