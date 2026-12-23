@@ -120,9 +120,8 @@ on Maven Central and the projects' docs (via Firecrawl); the user approved going
 ## Next
 
 All phases in `docs/DESIGN.md` are done, and the rate-limiting bonus. Next: the other bonus items (batching,
-surge-aware assignment) if time allows, each confirmed with the user first; the hosted deployment (set
-`server.forward-headers-strategy` there so rate limiting sees real client IPs); and the open review items listed
-under Phases 7 and 8.
+surge-aware assignment) if time allows, each confirmed with the user first; finishing the Fly.io launch (see
+"Deploy: Fly.io" below); and the open review items listed under Phases 7 and 8.
 
 ## Known issues
 
@@ -591,3 +590,24 @@ is down.
   `server.tomcat.remoteip.internal-proxies` limited to the proxy (deployment PR). `run.sh` builds its
   venv with `python3`, which is 3.9 on this machine and cannot install the pinned httpx; use
   `uv venv --python 3.12 simulator/.venv` (or `PYTHON=python3.12`).
+
+## Deploy: Fly.io (user request, branch `chore/fly-deploy`)
+
+- User decisions: Fly.io, org `azam-988` (the personal org's slug; flyctl lists it as `personal`), region `bom`,
+  Redis inside the app machine, keep Supabase as Postgres.
+- flyctl 0.5.40 installed with Homebrew and signed in. The org has no other apps and runs on welcome credit
+  (3 machines at most, each stopped 5 min after start, `fly redis` needs a card).
+- `fly.toml`: app `tomato-live`, one `shared-cpu-1x` 1 GB machine, health check `/actuator/health`, auto stop and
+  start, env `EMBEDDED_REDIS`, `TOMATO_EVAL_ENABLED`, `SERVER_FORWARD_HEADERS_STRATEGY=native`,
+  `JAVA_MAX_RAM_PERCENTAGE=65`.
+- `docker-entrypoint.sh` + Dockerfile: installs `redis-server`; with `EMBEDDED_REDIS=true` starts it on
+  `127.0.0.1` (no persistence, 96 MB, noeviction) and exports `REDIS_URL`. docker-compose is unchanged.
+- `.dockerignore` now excludes `.env`, `bin`, `simulator`, `.claude`: a remote build would otherwise upload `.env`.
+- Checked locally: image with `EMBEDDED_REDIS=true` and a throwaway Postgres started in 5.9 s, health UP, eval
+  hook worked, Redis held keys, both processes ran as `app`.
+- `GET /` now redirects (302) to `/docs` without a token (user request): `OpenApiConfig` view controller,
+  `SecurityConfig` permits only GET on `/`. Two new tests in `OpenApiDocsIT`.
+- Not done yet: `fly apps create`, `fly secrets import --stage` (mapping `SUPABASE_*` from `.env` to `DB_*`,
+  a new random `JWT_SECRET`, webhook secret `whsec_aiopen_r2_test`) and `fly deploy --ha=false`. They need
+  the user's approval; the auto-mode check blocked `fly apps create`. Then: first Flyway run on Supabase,
+  smoke test and simulator against `https://tomato-live.fly.dev`.

@@ -2,7 +2,9 @@ package com.tomato.live;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.redirectedUrl;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 
@@ -33,5 +35,17 @@ class OpenApiDocsIT {
         String uiPage = docs.getRedirectedUrl();
         assertThat(uiPage).contains("swagger-ui");
         mvc.perform(get(uiPage)).andExpect(status().isOk());
+    }
+
+    @Test
+    void theRootRedirectsAnonymousVisitorsToTheDocs() throws Exception {
+        mvc.perform(get("/"))
+                .andExpect(status().isFound())
+                .andExpect(redirectedUrl("/docs"));
+    }
+
+    @Test
+    void onlyGetIsOpenOnTheRoot() throws Exception {
+        mvc.perform(post("/")).andExpect(status().isUnauthorized());
     }
 }
