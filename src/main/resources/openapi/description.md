@@ -22,7 +22,7 @@ Or register them one at a time with `POST /api/auth/register` (it returns a toke
 
 **4. Pay.** Send `POST /api/payments/webhook` with this body:
 `{"id":"evt_<unique>","type":"payment.succeeded","data":{"order_id":"<id>","amount":500.00}}`
-Add the header `X-Signature: t=<unix seconds>,v1=<hex HMAC-SHA256 of "<t>.<raw body>" with the webhook secret>`. Each event id is applied once; a replay is acknowledged and ignored. The order becomes PAID.
+Add the header `X-Signature: t=<unix seconds>,v1=<hex HMAC-SHA256 of "<t>.<raw body>" with the webhook secret>`. Each event id is applied once; sending the same id again is 409 `DUPLICATE_EVENT`. The order becomes PAID.
 
 **5. Restaurant.** `POST /api/orders/{id}/status` with `{"status":"ACCEPTED"}`, then `{"status":"READY"}`. Accepting before payment is a 409.
 

@@ -637,5 +637,7 @@ is down.
 - `simulator/seed_demo.py`: ten demo restaurants (names start with "Demo") through `/api/auth/register`,
   re-runnable (409 is skipped). Tests: `simulator/tests/test_seed.py` (3).
 - `./gradlew check`: 879 tests, 0 failures. Simulator pytest: 30 passed.
+- `STEPS.md` (user request): curl walkthrough per role (customer, restaurant owner, rider, admin), register to
+  delivered, with the error codes each step can return. Linked from README.
 - Not done yet: deploy (`fly deploy --ha=false`) and run the seed against the live app; both wait for the
   user's OK.

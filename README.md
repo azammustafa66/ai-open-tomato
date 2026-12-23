@@ -27,6 +27,7 @@ open http://localhost:8080/                     # redirects to the Swagger UI at
 a local `.env`, which is gitignored). If host port 5432/6379/8080 is taken, set
 `POSTGRES_HOST_PORT`, `REDIS_HOST_PORT` or `APP_HOST_PORT`. Compose reads the local `.env` itself.
 
+[STEPS.md](STEPS.md) walks through every role with `curl`, from register and login to a delivered order.
 The top of `/docs` walks through one whole order (actors, restaurant list, order, signed webhook, statuses, rider
 pings and offers, tracking, support); the text lives in `src/main/resources/openapi/description.md`.
 
