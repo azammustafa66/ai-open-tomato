@@ -26,7 +26,8 @@ Full brief: `SPEC.md`. Rules: `AGENTS.md`.
 | M7 | AI support: grounded answers via tool calls, delay classification | Done (Phase 8) |
 | G1 | Integration tests for dispatch races | Done (Phase 6: `DispatchRaceIT`) |
 | G2 | Simulator: 200 orders, 100 moving riders | Done (Phase 9: 300 orders / 100 riders PASS in 114 s) |
-| Bonus | Batching, surge-aware assignment, rate limiting | Not started |
+| Bonus | Rate limiting | Done (after Phase 9: Bucket4j token buckets in Redis, see below) |
+| Bonus | Batching, surge-aware assignment | Not started |
 
 ## Decisions
 
@@ -117,8 +118,10 @@ on Maven Central and the projects' docs (via Firecrawl); the user approved going
 
 ## Next
 
-All phases in `docs/DESIGN.md` are done. Next: the bonus items (batching, surge-aware assignment, rate limiting) if
-time allows, each confirmed with the user first; and the open review items listed under Phases 7 and 8.
+All phases in `docs/DESIGN.md` are done, and the rate-limiting bonus. Next: the other bonus items (batching,
+surge-aware assignment) if time allows, each confirmed with the user first; the hosted deployment (set
+`server.forward-headers-strategy` there so rate limiting sees real client IPs); and the open review items listed
+under Phases 7 and 8.
 
 ## Known issues
 
@@ -530,3 +533,48 @@ now copies `lombok.config`. Tests could not catch it: Gradle builds with the con
 - New `ARCHITECTURE.md` at the root covers the whole project: system shape, module table and dependency graph (mermaid, taken from the real imports), layer layout and named interfaces, security and error format, order lifecycle (state diagram), dispatch queue and CAS SQL with an invariants and backstops table, webhook, locations, SSE fan-out, AI support and delay rules, schema V1–V7, Redis keys, testing strategy, deployment and key decisions. Every number in it was checked against `application.yml` or the code constants.
 - `README.md` gained a table of documents, a "Project structure" tree and an "Architecture in brief" section that links to ARCHITECTURE.md. Endpoints, env vars, SSE, webhook and simulator sections are unchanged.
 - Decided without asking: ARCHITECTURE.md describes the code as it is now, and `docs/DESIGN.md` stays as the historical plan (not merged or deleted).
+
+## Bonus: rate limiting (user request)
+
+Decisions confirmed with the user: token bucket (not sliding window); Bucket4j with its Lettuce/Redis backend (CAS,
+no Lua of our own); "Balanced" limits; exempt the eval hook, payment webhook, health and docs; fail open when Redis
+is down.
+- New module `ratelimit` (`model`, `service`, `config`, `web`). `RateLimitPlan` (enum, api): USER 50 then 10/s;
+  REGISTER 20/min; LOGIN 5 then 1 per 3 min. Keys `rate-limit:<plan>:<first 32 hex of SHA-256(subject)>`, so Redis
+  holds no email or IP; TTL = time to refill full + 10 s.
+- `RateLimiter` (api): `tryAcquire` never throws (off, Redis error or timeout: allowed, logged at WARN);
+  `enforce` throws `TooManyRequestsException` (new in `common.exception`, 429 `RATE_LIMITED`, whole-second wait
+  rounded up, at least 1). `GlobalProblemHandler` adds `Retry-After` for it.
+- `RateLimitFilter`, a servlet filter ordered right after Spring Security's chain (`-99`): exempt paths pass;
+  `POST /api/auth/register` by `getRemoteAddr()`; otherwise the authenticated user's id; anonymous requests pass
+  (they are 401'd or are public). Sets `X-RateLimit-Remaining`; renders 429 through the MVC exception resolvers.
+- `AuthService.login` calls `enforce(LOGIN, normalized email)` before the credential lookup and BCrypt.
+- Bucket4j 8.23.0 (`bucket4j_jdk17-lettuce`) is built against Lettuce 6; `RateLimitIT` proves it works on the
+  Lettuce 7.5.2 we use. Its own connection comes from the app's `LettuceConnectionFactory` native client
+  (standalone Redis only; cluster fails startup with a clear message), with a 250 ms command timeout
+  (`tomato.rate-limit.redis-timeout`) so a Redis outage costs at most that per request.
+- `tomato.rate-limit.enabled` (`RATE_LIMIT_ENABLED`, default true). The shared `@IntegrationTest` turns it off
+  (AuthIT and others register many users from one IP); `RateLimitIT` has its own context with it on.
+- Tests: `RateLimitPlanTest` (5, manual clock: burst, refill step, cap, keys), `RateLimiterTest` (6, mocks: allowed,
+  rejected + Retry-After rounding, fail open on Redis error and timeout, off), `RateLimitIT` (6, real Redis: user
+  burst then 429 in the problem format, per-user buckets, register per IP, login per email even with the right
+  password, webhook and health never limited, keys expire and hold no raw email/IP). Full suite 841 passed;
+  coverage 94.4% lines, ratelimit packages 87–100%.
+- Simulator with the limiter on (300 orders / 100 riders, isolated compose stack): PASS, 300/300 delivered, 0 double
+  assignments, 0 capacity violations, 117.9 s, no 429s; 120 user buckets seen in Redis. Fail open checked live:
+  Redis stopped, `/me` and login still 200 in about 0.26 s, with the WARN logged.
+- Review fixes (code review agent, then the user picked all, plus the login refund):
+  - `RateLimiter` skips Redis for 10 s after 3 failures in a row (`Clock`-driven, unit-tested), so a hung Redis
+    costs no 250 ms per request; warns on the first failure and when skipping starts, debug otherwise. It also
+    fails open on `LinkageError`, and keeps the interrupt flag when a wait was interrupted.
+  - The limiter has its own `RedisClient` (same URI, credentials, TLS and `ClientResources` as the app's) with
+    `REJECT_COMMANDS` while disconnected and a queue of at most 1,000, so an outage cannot pile up commands.
+  - Docs and health are exempt for GET only, and only the path or below it (`/docs.json`, `/swagger-ui.html`,
+    `POST /docs` now count as normal user requests); the eval hook and webhook only for POST.
+  - `RateLimiter.refund` gives a token back (capped at capacity) after a correct login, so only failed passwords
+    count. An attacker with a victim's email can still use up the 5 failed tries; that is the intended trade-off.
+  - New `RateLimitFilterTest` (15); `RateLimiterTest` now 13; `RateLimitIT` now 8. Full suite 865 passed, 94.3%.
+- Not done: client IP behind a proxy needs `server.forward-headers-strategy=native` plus
+  `server.tomcat.remoteip.internal-proxies` limited to the proxy (deployment PR). `run.sh` builds its
+  venv with `python3`, which is 3.9 on this machine and cannot install the pinned httpx; use
+  `uv venv --python 3.12 simulator/.venv` (or `PYTHON=python3.12`).

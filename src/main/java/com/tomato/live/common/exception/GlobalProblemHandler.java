@@ -39,7 +39,11 @@ class GlobalProblemHandler extends ResponseEntityExceptionHandler {
     ResponseEntity<Object> handleApiException(ApiException ex, WebRequest request) {
         Map<String, Object> extra = ex.errors().isEmpty() ? Map.of() : Map.of(ERRORS, ex.errors());
         ProblemDetail body = problem(ex.status(), ex.getMessage(), ex.code(), extra);
-        return handleExceptionInternal(ex, body, new HttpHeaders(), ex.status(), request);
+        HttpHeaders headers = new HttpHeaders();
+        if (ex instanceof TooManyRequestsException limited) {
+            headers.set(HttpHeaders.RETRY_AFTER, Long.toString(limited.retryAfterSeconds()));
+        }
+        return handleExceptionInternal(ex, body, headers, ex.status(), request);
     }
 
     @ExceptionHandler(Exception.class)

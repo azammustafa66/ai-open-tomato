@@ -128,7 +128,28 @@ on each question; ADMIN sees late orders in `GET /api/ops/delays`.
 | `GEMINI_API_KEY` | required | Gemini key for support answers; the app does not start without it |
 | `GEMINI_MODEL` | `gemini-3.5-flash-lite` | Gemini model |
 | `SUPPORT_SWEEP_ENABLED` | `true` | Runs the 30 s delay classifier sweep |
+| `RATE_LIMIT_ENABLED` | `true` | Token-bucket rate limiting (see [Rate limiting](#rate-limiting)) |
+| `RATE_LIMIT_REDIS_TIMEOUT` | `250ms` | A slower bucket check lets the request through unchecked |
 | `POSTGRES_HOST_PORT` / `REDIS_HOST_PORT` / `APP_HOST_PORT` | `5432` / `6379` / `8080` | Compose host ports only |
+
+## Rate limiting
+
+Token buckets in Redis through Bucket4j (compare-and-set, so instances never spend the same token twice):
+
+| Who | Bucket | Key |
+|---|---|---|
+| Any signed-in user, every endpoint | 50 at once, refills 10 per second | user id |
+| `POST /api/auth/register` | 20 per minute | client IP |
+| `POST /api/auth/login` | 5 failed tries, then 1 more every 3 minutes (a correct login gives its try back) | email (checked before BCrypt) |
+
+Never limited: `POST /api/eval/actors`, `POST /api/payments/webhook`, and `GET` on `/actuator/health`, `/docs` and
+`/swagger-ui`.
+Over the limit the answer is 429 `RATE_LIMITED` in the usual problem format with a `Retry-After` header (seconds);
+limited responses also carry `X-RateLimit-Remaining`. Redis keys are `rate-limit:<plan>:<sha-256 of the subject>`
+and expire once the bucket would be full again. If Redis fails or is slow the request is allowed; after 3 failures in a
+row Redis is skipped for 10 s, so an outage adds no per-request timeout and only a warning or two per 10 s. Behind
+a proxy, use `server.forward-headers-strategy=native` with `server.tomcat.remoteip.internal-proxies` set to the
+proxy's addresses only, so the client IP is the real one and cannot be faked with `X-Forwarded-For`.
 
 ## Tests and coverage
 
@@ -182,6 +203,7 @@ src/main/java/com/tomato/live/
   tracking/    SSE hub and ETA
   support/     AI answers, delay classification, ops delays
   eval/        SPEC test hook (only with TOMATO_EVAL_ENABLED=true)
+  ratelimit/   token buckets in Redis (Bucket4j), request filter, login limit API
 src/main/resources/
   application.yml         every setting, with env-var overrides
   db/migration/V1..V7     Flyway schema
