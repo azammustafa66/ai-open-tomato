@@ -19,6 +19,7 @@ import org.springframework.context.annotation.Import;
 @Retention(RetentionPolicy.RUNTIME)
 @SpringBootTest(properties = {
         "tomato.eval.enabled=true",
+        "tomato.rate-limit.enabled=false",
         "tomato.dispatch.workers=0",
         "tomato.support.sweep-enabled=false",
         "tomato.webhook.secret=whsec_aiopen_r2_test",

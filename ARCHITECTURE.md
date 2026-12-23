@@ -43,6 +43,7 @@ Each top-level package under `com.tomato.live` is a Modulith application module:
 | `tracking` | SSE hub, Redis fan-out, ETA calculation |
 | `support` | AI answers (Gemini and rules), grounding check, delay classification, ops delays endpoint |
 | `eval` | The SPEC test hook `POST /api/eval/actors`, loaded only when `TOMATO_EVAL_ENABLED=true` |
+| `ratelimit` | Token buckets in Redis (Bucket4j), the request filter after the security chain, and `RateLimiter` used by login |
 
 The dependency graph has no cycles. `common` is left out because every module may use it.
 
@@ -56,6 +57,7 @@ flowchart TD
   tracking --> auth & location & order
   support --> auth & dispatch & order & tracking
   eval --> auth & location & restaurant & rider
+  auth --> ratelimit
 ```
 
 `order` does not depend on `dispatch`. Dispatch learns about orders through events (section 4), so the order module stays free of delivery logistics.
@@ -76,7 +78,7 @@ Code is split into layer subpackages. A module has only the ones it needs:
   security/ listener/ stream/ agent/ validation/ util/   module-specific roles
 ```
 
-A type is visible to other modules only if it carries `@NamedInterface("api")`; 29 types do. Everything else is internal even when it is Java-`public`. `ModularityTest` calls `ApplicationModules.verify()` and fails the build on any illegal reference or cycle.
+A type is visible to other modules only if it carries `@NamedInterface("api")`; 32 types do. Everything else is internal even when it is Java-`public`. `ModularityTest` calls `ApplicationModules.verify()` and fails the build on any illegal reference or cycle.
 
 Lombok generates constructors (`@RequiredArgsConstructor`), loggers (`@Slf4j`) and simple accessors. `lombok.config` copies `@Qualifier` onto generated constructors, which the Docker build needs too. Data carriers are Java records.
 
@@ -261,6 +263,7 @@ Redis holds no data that cannot be rebuilt: positions come back with the next pi
 | `order:{id}:eta` | LIST | Last 5 ETAs |
 | `rider-loc` | pub/sub | Ping fan-out |
 | `order:{id}` | pub/sub | SSE fan-out across instances |
+| `rate-limit:{plan}:{sha-256 prefix}` | STRING (Bucket4j state) | Token bucket per user, register IP or login email; expires once full again |
 
 ## 11. Testing strategy
 

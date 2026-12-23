@@ -52,6 +52,12 @@ tomato:
   webhook:
     # Payment webhook HMAC secret (SPEC.md: whsec_aiopen_r2_test). Required: startup fails when it is empty.
     secret: ${TOMATO_WEBHOOK_SECRET:}
+  rate-limit:
+    # Token buckets in Redis (Bucket4j): signed-in user 50 then 10/s, register 20/min per IP, login 5 then 1 per
+    # 3 min per email. Eval hook, payment webhook, health and docs are never limited. Over the limit: 429 + Retry-After.
+    enabled: ${RATE_LIMIT_ENABLED:true}
+    # A bucket call slower than this lets the request through unchecked (fail open), as does any Redis error.
+    redis-timeout: ${RATE_LIMIT_REDIS_TIMEOUT:250ms}
   location:
     # Seconds of silence after which a rider is offline (swept from Redis, skipped by NearbyRiders).
     offline-seconds: ${RIDER_OFFLINE_SECONDS:60}
