@@ -33,7 +33,7 @@ public record SupportProperties(
     }
 
     /** {@code tomato.support.gemini.*}: past {@code timeout} an answer comes from the rules instead. */
-    public record Gemini(@DefaultValue("20s") Duration timeout) {
+    public record Gemini(@DefaultValue("45s") Duration timeout) {
 
         public Gemini {
             requirePositive(timeout, "gemini.timeout");

@@ -367,7 +367,7 @@ Decisions confirmed with the user (on top of DESIGN.md "AI support"):
 | Thresholds (strictly longer is late) | PAYMENT_PENDING unpaid > 5 min after creation; KITCHEN_DELAY ACCEPTED to READY (or to now while ACCEPTED) > 20 min; NO_RIDER_AVAILABLE once READY: >= 1 expired offer, >= 2 dispatch retries, or READY and unassigned > 2 min; RIDER_DELAYED with a rider: last 3 ETA samples strictly growing, by >= 60 s in all |
 | ETA history | Redis LIST `order:{id}:eta`, newest 5 (LPUSH + LTRIM in the ping pipeline), 2 h TTL, deleted on DELIVERED/CANCELLED |
 | Several causes | Earliest in the order's life wins: PAYMENT > KITCHEN > NO_RIDER > RIDER_DELAYED |
-| Model | `gemini-3.5-flash-lite` (`GEMINI_MODEL`; the default everywhere: application.yml, `SupportProperties`, docker-compose, tests), temperature 0, 20 s timeout then rules (8 s until Phase 9) |
+| Model | `gemini-3.5-flash-lite` (`GEMINI_MODEL`; the default everywhere: application.yml, `SupportProperties`, docker-compose, tests), temperature 0, 45 s timeout then rules (8 s until Phase 9, 20 s until the cold-start fix) |
 
 Decided without asking (minor):
 - Changed after Phase 9 (user decision): `GEMINI_API_KEY` is required and the Google GenAI auto-configuration is
@@ -641,3 +641,9 @@ is down.
   delivered, with the error codes each step can return. Linked from README.
 - Not done yet: deploy (`fly deploy --ha=false`) and run the seed against the live app; both wait for the
   user's OK.
+
+## Gemini timeout 45 s (user request, same branch `feat/restaurant-list`)
+- `tomato.support.gemini.timeout` default 20 s → 45 s (application.yml and `SupportProperties`), still overridable with
+  `TOMATO_SUPPORT_GEMINI_TIMEOUT`. Reason: on the hosted app the first Gemini call after a cold start took over 20 s
+  and fell back to the rules answer.
+- `SupportConfigTest` pins the default, the yml value and the env override.

@@ -222,7 +222,7 @@ A ping never writes to Postgres (`NoPostgresWritesPerPingIT` proves it). `Offlin
 2. **Gemini path.**
    - Spring AI `ChatClient` uses tool calling with the configured model (`GEMINI_MODEL`, default `gemini-3.5-flash-lite`, temperature 0).
    - The system prompt says to answer only from tool output.
-   - The call runs on a virtual thread with a 20 s timeout and never holds a database transaction.
+   - The call runs on a virtual thread with a 45 s timeout and never holds a database transaction.
 3. **Grounding check.** `GroundingCheck` rejects an answer that states an order status other than the one the tools returned.
 4. **Rules fallback.** `IntentClassifier` (where, why late, other) and `AnswerTemplates` build a deterministic answer from the same facts. It is used when Gemini errors, times out, returns a blank answer or fails grounding.
 5. **Response.** The answer comes back as `{answer, intent, facts{status, eta_seconds, delay_reason}, source: "gemini"|"rules"}`. `facts` always matches `GET /api/orders/{id}`.
