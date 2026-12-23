@@ -647,3 +647,24 @@ is down.
   `TOMATO_SUPPORT_GEMINI_TIMEOUT`. Reason: on the hosted app the first Gemini call after a cold start took over 20 s
   and fell back to the rules answer.
 - `SupportConfigTest` pins the default, the yml value and the env override.
+
+## Support tool-call code walkthrough
+
+- `GeminiSupportAgent.answer` registers an order's tools with Spring AI via `.tools(tools)`.
+- `SupportTools` defines the four model-callable methods with `@Tool`. `SupportService.ask` checks the caller's
+  access before creating the order-bound tools. `GeminiSupportIT` covers tool registration and execution.
+- `OrderTimelineQueries` binds the order ID in its Postgres reads and maps rows into Java records. Spring AI
+  sends the tool return values to Gemini as JSON. ETA also uses Redis rider locations.
+
+## Submission checklist docs (user request, branch `docs/submission-readme`)
+
+- Added `.env.example`: every variable with a placeholder or the local compose value; no real secrets.
+  `TOMATO_WEBHOOK_SECRET` carries SPEC.md's public test value. Quick start now starts with `cp .env.example .env`.
+- Demo logins created on the live app through `POST /api/auth/register` (user's OK; password public on purpose):
+  `demo-customer@example.com`, `demo-restaurant@example.com` ("Demo Biryani House", 19.06, 72.83),
+  `demo-rider@example.com` (capacity 2), all `TomatoDemo123`. Listed in README "Test logins".
+- README gained "Test logins", "Feature status" (M1 to M7, G1, G2, bonus) and "AI usage log", plus a note that the
+  Fly machine auto-stops when idle and needs about 90 s to wake (`auto_stop_machines = "stop"`,
+  `min_machines_running = 0` in `fly.toml`; keeping one machine running would remove the wait but costs money,
+  so it is left to the user). Later the user chose `min_machines_running = 1` in `fly.toml`; it applies on the next deploy.
+- Known: commits so far span 2026-12-21 to 2026-12-23; the brief expects commits across 5 days.

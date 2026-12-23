@@ -22,10 +22,11 @@ primary_region = "sin"
 [http_service]
   internal_port = 8080
   force_https = true
-  # Stops when idle and starts again on the next request. Queued dispatch jobs live in Postgres and resume.
+  # One machine always stays running so the first request never waits for a cold start.
+  # Queued dispatch jobs live in Postgres, so a restart or redeploy loses nothing.
   auto_stop_machines = "stop"
   auto_start_machines = true
-  min_machines_running = 0
+  min_machines_running = 1
   processes = ["app"]
 
   [http_service.concurrency]
