@@ -56,6 +56,7 @@ module layout, phases): `docs/DESIGN.md`. Worked examples for each decision: `do
 | ETA | Haversine distance / 20 km/h + 60 s handoff, recomputed on every ping | No map API or key; deterministic and easy to test; self-corrects every 5 s. |
 | Live tracking | SSE (`snapshot`, `status`, `location` events) with Redis pub/sub fan-out per order | One-way server-to-client flow; plain HTTP works with curl and proxies; pub/sub works across instances. |
 | AI support | Spring AI + Gemini with `@Tool` calls; deterministic rule-based fallback (no key or error); response includes the facts used | Tools make the DB the only source of facts, so status is never invented. Fallback keeps tests and grading working without a key. |
+| Supabase exposure | V8 turns on RLS (no policies, not FORCEd) for every app table; Data API switched off in the Supabase dashboard; `RowLevelSecurityIT` fails on any `public` table without RLS | Hosted Postgres is Supabase, whose Data API serves `public` to `anon`/`authenticated`. With RLS and no policies those roles see nothing; the app is the table owner, so it is unaffected. `flyway_schema_history` is exempt: Flyway locks it while migrating, so a migration cannot alter it. |
 | Simulator | Python (asyncio + httpx) | Hundreds of concurrent riders and orders with little code. |
 | Deploy | Multi-stage Dockerfile + `app` service in docker-compose | Portable image; `docker compose up` runs the whole system; platform config can be added later. |
 | JSON and money | snake_case JSON everywhere; money as integer cents in the DB, decimal `total` in JSON | Matches hook field names (`offer_id`, `rider_capacity`); no floating-point money errors. |
@@ -530,3 +531,15 @@ now copies `lombok.config`. Tests could not catch it: Gradle builds with the con
 - New `ARCHITECTURE.md` at the root covers the whole project: system shape, module table and dependency graph (mermaid, taken from the real imports), layer layout and named interfaces, security and error format, order lifecycle (state diagram), dispatch queue and CAS SQL with an invariants and backstops table, webhook, locations, SSE fan-out, AI support and delay rules, schema V1–V7, Redis keys, testing strategy, deployment and key decisions. Every number in it was checked against `application.yml` or the code constants.
 - `README.md` gained a table of documents, a "Project structure" tree and an "Architecture in brief" section that links to ARCHITECTURE.md. Endpoints, env vars, SSE, webhook and simulator sections are unchanged.
 - Decided without asking: ARCHITECTURE.md describes the code as it is now, and `docs/DESIGN.md` stays as the historical plan (not merged or deleted).
+
+## After PR #11: Supabase row-level security (branch `chore/supabase-rls`)
+
+- Supabase project in `ap-south-1` (Postgres 17.12). Connect through the **session pooler**
+  (`aws-0-ap-south-1.pooler.supabase.com:5432`, user `postgres.<project-ref>`, `sslmode=require`); the direct host is
+  IPv6-only and the transaction pooler (6543) breaks prepared statements. Credentials live only in the gitignored `.env`.
+- The app reads `DB_URL`/`DB_USER`/`DB_PASSWORD`; `.env` uses `SUPABASE_*` names, so map them when running or deploying.
+- Data API turned off in the dashboard (by the user). `V8__enable_rls.sql` adds RLS on all 10 app tables.
+- `RowLevelSecurityIT` (3 tests): every `public` table has RLS, none is FORCEd, a non-owner role with SELECT sees 0 rows.
+- Full suite: 827 tests, 0 failures.
+- Not yet done: first app start against Supabase (Flyway V1-V8) and a simulator pass there; tests still use `postgres:16`
+  while Supabase runs 17.
