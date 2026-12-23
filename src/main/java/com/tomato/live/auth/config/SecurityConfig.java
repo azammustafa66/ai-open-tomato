@@ -42,7 +42,7 @@ class SecurityConfig {
                         .requestMatchers(HttpMethod.POST, "/api/eval/actors", "/api/auth/register", "/api/auth/login",
                                 "/api/payments/webhook")
                         .permitAll()
-                        .requestMatchers(HttpMethod.GET, "/docs", "/docs/**", "/swagger-ui.html", "/swagger-ui/**",
+                        .requestMatchers(HttpMethod.GET, "/", "/docs", "/docs/**", "/swagger-ui.html", "/swagger-ui/**",
                                 "/actuator/health", "/actuator/health/**")
                         .permitAll()
                         .requestMatchers("/error").permitAll()

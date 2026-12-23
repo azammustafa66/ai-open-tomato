@@ -297,7 +297,7 @@ Tests are written first for every phase. `./gradlew check` runs everything and e
   - Schedulers (offline sweep, delay sweep) are idempotent, so running them on every instance is safe.
 - **Operations:**
   - Health is at `/actuator/health`, the only actuator endpoint exposed.
-  - OpenAPI is at `/docs` (UI) and `/docs/api` (JSON).
+  - OpenAPI is at `/docs` (UI) and `/docs/api` (JSON). `GET /` redirects to `/docs`, with no token needed.
 
 ## 13. Key decisions
 

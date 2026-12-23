@@ -605,6 +605,8 @@ is down.
 - `.dockerignore` now excludes `.env`, `bin`, `simulator`, `.claude`: a remote build would otherwise upload `.env`.
 - Checked locally: image with `EMBEDDED_REDIS=true` and a throwaway Postgres started in 5.9 s, health UP, eval
   hook worked, Redis held keys, both processes ran as `app`.
+- `GET /` now redirects (302) to `/docs` without a token (user request): `OpenApiConfig` view controller,
+  `SecurityConfig` permits only GET on `/`. Two new tests in `OpenApiDocsIT`.
 - Not done yet: `fly apps create`, `fly secrets import --stage` (mapping `SUPABASE_*` from `.env` to `DB_*`,
   a new random `JWT_SECRET`, webhook secret `whsec_aiopen_r2_test`) and `fly deploy --ha=false`. They need
   the user's approval; the auto-mode check blocked `fly apps create`. Then: first Flyway run on Supabase,

@@ -185,7 +185,8 @@ fly deploy --ha=false
 fly status && fly logs
 ```
 
-The first start runs Flyway V1–V8 against Supabase.
+The first start runs Flyway V1–V8 against Supabase. The app is then at `https://tomato-live.fly.dev`;
+`GET /` redirects to the Swagger UI at `/docs`.
 
 ## Tests and coverage
 
