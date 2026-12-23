@@ -621,3 +621,21 @@ is down.
 - Redis logs a `vm.overcommit_memory` warning. It doesn't matter here because persistence is off.
 - Later deploys: `fly deploy --ha=false`. The app's JWT secret now exists only on Fly, so tokens from a local
   run won't work against the hosted app.
+
+## Restaurant list, demo seed, docs walkthrough (user request, branch `feat/restaurant-list`)
+
+- User decision: "List + seed + docs", seed area Mumbai (Bandra and Andheri). Agents testing the API had no way
+  to find a restaurant id without the eval hook.
+- `GET /api/restaurants` (any role): `RestaurantController` + `RestaurantCatalog` in the `restaurant` module.
+  With `lat`+`lng`: within `radius_km` (default 10, max 50), nearest first by haversine computed in SQL, ties by
+  id, `distance_km` rounded to metres. Without: all by name, `distance_km` null. `page` from 0, `size` 1..100
+  (default 20), `total` from a separate count. Lat without lng, or radius without a point, is 400
+  `VALIDATION_FAILED` with the missing field; range errors come from parameter constraints through
+  `handleHandlerMethodValidationException`. Tests: `RestaurantListIT` (8).
+- `/docs` description is now `src/main/resources/openapi/description.md` with a "How to test" walkthrough of a
+  whole order. Test: `OpenApiDocsIT.theDocsOpenWithAWalkthroughOfAWholeOrder`.
+- `simulator/seed_demo.py`: ten demo restaurants (names start with "Demo") through `/api/auth/register`,
+  re-runnable (409 is skipped). Tests: `simulator/tests/test_seed.py` (3).
+- `./gradlew check`: 879 tests, 0 failures. Simulator pytest: 30 passed.
+- Not done yet: deploy (`fly deploy --ha=false`) and run the seed against the live app; both wait for the
+  user's OK.
