@@ -666,5 +666,5 @@ is down.
 - README gained "Test logins", "Feature status" (M1 to M7, G1, G2, bonus) and "AI usage log", plus a note that the
   Fly machine auto-stops when idle and needs about 90 s to wake (`auto_stop_machines = "stop"`,
   `min_machines_running = 0` in `fly.toml`; keeping one machine running would remove the wait but costs money,
-  so it is left to the user).
+  so it is left to the user). Later the user chose `min_machines_running = 1` in `fly.toml`; it applies on the next deploy.
 - Known: commits so far span 2026-12-21 to 2026-12-23; the brief expects commits across 5 days.

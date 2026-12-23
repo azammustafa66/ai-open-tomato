@@ -7,8 +7,8 @@ Java 21, Spring Boot 4, Postgres 16, Redis 7, Flyway, Spring Modulith, Spring AI
 Live at **https://tomato-live.fly.dev** (Fly.io, Singapore, with Supabase as Postgres). Opening the bare URL
 redirects to the Swagger UI at `/docs`. See [Deploy on Fly.io](#deploy-on-flyio).
 
-> The Fly machine stops when idle. The first request after a quiet spell wakes it up, which takes about
-> 90 seconds; after that, responses are fast. If `/docs` seems to hang, wait a minute and reload.
+> One Fly machine is kept running (`min_machines_running = 1`), so there is no cold start. If a request ever
+> hangs right after a redeploy, wait a minute and reload; startup takes about 90 seconds.
 
 ## Test logins
 
@@ -344,7 +344,7 @@ The full picture, with diagrams and SQL, is in [`ARCHITECTURE.md`](ARCHITECTURE.
 | Bonus: batching two orders on one route | Not done | Capacity 2 lets a rider carry two orders, but there is no route-aware batching |
 | Bonus: surge-aware assignment | Not done | |
 | Extra: restaurant list | Done | `GET /api/restaurants`, nearest first |
-| Deployment | Done | Fly.io (`sin`) + Supabase Postgres; cold start about 90 s after idle |
+| Deployment | Done | Fly.io (`sin`) + Supabase Postgres; one machine always running |
 | Tests | Done | 880 tests (unit + Testcontainers integration), JaCoCo gate at 80% line coverage |
 
 ## AI usage log
