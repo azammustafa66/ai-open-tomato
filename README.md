@@ -4,8 +4,35 @@ Backend for a food-delivery platform: orders with idempotent creation, a signed 
 locations, background dispatch with 30 s offers, SSE tracking with ETA, and AI support grounded in the database.
 Java 21, Spring Boot 4, Postgres 16, Redis 7, Flyway, Spring Modulith, Spring AI (Gemini).
 
-Hosted on Fly.io at `https://tomato-live.fly.dev` once deployed (see [Deploy on Fly.io](#deploy-on-flyio)), with
-Supabase as Postgres. Opening the bare URL redirects to the Swagger UI.
+Live at **https://tomato-live.fly.dev** (Fly.io, Singapore, with Supabase as Postgres). Opening the bare URL
+redirects to the Swagger UI at `/docs`. See [Deploy on Fly.io](#deploy-on-flyio).
+
+> The Fly machine stops when idle. The first request after a quiet spell wakes it up, which takes about
+> 90 seconds; after that, responses are fast. If `/docs` seems to hang, wait a minute and reload.
+
+## Test logins
+
+These demo accounts exist on the live app. The password is public on purpose; they hold only demo data.
+
+| Role | Email | Password |
+|---|---|---|
+| Customer | `demo-customer@example.com` | `TomatoDemo123` |
+| Restaurant owner ("Demo Biryani House", Bandra, Mumbai) | `demo-restaurant@example.com` | `TomatoDemo123` |
+| Rider (capacity 2) | `demo-rider@example.com` | `TomatoDemo123` |
+
+```bash
+B=https://tomato-live.fly.dev
+curl -s $B/api/auth/login -H 'Content-Type: application/json' \
+  -d '{"email":"demo-customer@example.com","password":"TomatoDemo123"}'
+# -> {"token":"eyJ...","role":"CUSTOMER","actor_id":"..."}; send it as  Authorization: Bearer <token>
+```
+
+In the Swagger UI, call `POST /api/auth/login`, copy the `token`, press **Authorize** and paste it.
+
+More actors: `POST /api/eval/actors` (enabled on the live app, as SPEC.md asks) creates any number of riders,
+restaurants and customers with ready tokens, and anyone can register their own with `POST /api/auth/register`.
+There is no ADMIN on the live app (`ADMIN_EMAIL`/`ADMIN_PASSWORD` are not set there). [STEPS.md](STEPS.md) takes
+each role from login to a delivered order.
 
 | Document | What it covers |
 |---|---|
@@ -18,21 +45,22 @@ Supabase as Postgres. Opening the bare URL redirects to the Swagger UI.
 ## Quick start
 
 ```bash
-TOMATO_WEBHOOK_SECRET=whsec_aiopen_r2_test TOMATO_EVAL_ENABLED=true docker compose up -d --build
+cp .env.example .env                            # then put your Gemini key in GEMINI_API_KEY
+docker compose up -d --build                    # Postgres, Redis and the app; compose reads .env
 curl -s localhost:8080/actuator/health          # {"status":"UP",...}
 open http://localhost:8080/                     # redirects to the Swagger UI at /docs; OpenAPI JSON at /docs/api
 ```
 
-`TOMATO_WEBHOOK_SECRET` and `GEMINI_API_KEY` are required (the app will not start without them; put the key in
-a local `.env`, which is gitignored). If host port 5432/6379/8080 is taken, set
-`POSTGRES_HOST_PORT`, `REDIS_HOST_PORT` or `APP_HOST_PORT`. Compose reads the local `.env` itself.
+`TOMATO_WEBHOOK_SECRET` and `GEMINI_API_KEY` are required (the app will not start without them).
+[`.env.example`](.env.example) lists every variable with a safe value or placeholder; `.env` itself is gitignored.
+If host port 5432/6379/8080 is taken, set `POSTGRES_HOST_PORT`, `REDIS_HOST_PORT` or `APP_HOST_PORT` in `.env`.
 
 [STEPS.md](STEPS.md) walks through every role with `curl`, from register and login to a delivered order.
 The top of `/docs` walks through one whole order (actors, restaurant list, order, signed webhook, statuses, rider
 pings and offers, tracking, support); the text lives in `src/main/resources/openapi/description.md`.
 
 Run locally instead: `docker compose up -d postgres redis`, then
-`TOMATO_WEBHOOK_SECRET=... GEMINI_API_KEY=... ./gradlew bootRun`.
+`set -a; source .env; set +a; ./gradlew bootRun`.
 
 ## Endpoints
 
@@ -298,3 +326,63 @@ The full picture, with diagrams and SQL, is in [`ARCHITECTURE.md`](ARCHITECTURE.
   never writes Postgres.
 - **Grounded AI**: Gemini answers only through tools scoped to one order; a grounding check and a rules fallback
   mean the answer always matches the database.
+
+## Feature status
+
+| Item (SPEC.md) | Status | Where / how it is proven |
+|---|---|---|
+| M1 Auth and roles | Done | JWT (HS256) + BCrypt; CUSTOMER, RESTAURANT, RIDER, ADMIN; bean validation; one `problem+json` error format on every endpoint |
+| M2 Order state machine, idempotent create | Done | CAS `UPDATE ... WHERE status = :from`; `Idempotency-Key` with a unique constraint and body hash; illegal moves are 409 |
+| M3 Rider locations | Done | Redis `GEOADD` + `riders:last_seen` ZSET in one pipeline; offline after 60 s; `NoPostgresWritesPerPingIT` |
+| M4 Dispatch | Done | `dispatch_jobs` queue with `FOR UPDATE SKIP LOCKED`; nearest rider in 5 km; 30 s offers; capacity CAS; `DispatchRaceIT` |
+| M5 Live tracking + ETA | Done | SSE `GET /api/orders/{id}/track`, Redis pub/sub fan-out, ETA on every ping |
+| M6 Payments webhook | Done | HMAC-SHA256 over `<t>.<raw body>`, constant-time compare, 5 min tolerance, unique event id; order cannot be accepted before payment |
+| M7 AI support | Done | Gemini with four tools bound to one order, grounding check, rules fallback; delay classifier and `GET /api/ops/delays` |
+| G1 Dispatch race tests | Done | `DispatchRaceIT`: parallel workers and accepts, zero double assignment, capacity never exceeded |
+| G2 Simulator | Done | `simulator/simulate.py` (200 orders, 100 moving riders by default; see [Simulator](#simulator)) |
+| Bonus: rate limiting | Done | Bucket4j token buckets in Redis (see [Rate limiting](#rate-limiting)) |
+| Bonus: batching two orders on one route | Not done | Capacity 2 lets a rider carry two orders, but there is no route-aware batching |
+| Bonus: surge-aware assignment | Not done | |
+| Extra: restaurant list | Done | `GET /api/restaurants`, nearest first |
+| Deployment | Done | Fly.io (`sin`) + Supabase Postgres; cold start about 90 s after idle |
+| Tests | Done | 880 tests (unit + Testcontainers integration), JaCoCo gate at 80% line coverage |
+
+## AI usage log
+
+How AI was used to build this project, and how its output was checked.
+
+**Tools**
+
+- **Claude Code (Anthropic Claude Opus)**: the coding agent for the whole build: code, tests, SQL migrations,
+  docs, the simulator, deployment config and pull requests.
+- **Gemini (via Spring AI)**: part of the product, not the build. It answers `POST /api/support/ask`.
+
+**How the work was run**
+
+- `SPEC.md` is the brief. `AGENTS.md` / `CLAUDE.md` hold the non-negotiable rules the agent must follow (queue not
+  request, CAS with row counts checked, capacity SQL, webhook signing, Redis for pings, exact test hooks, tests
+  first, one phase per session).
+- The work was split into phases 0 to 9 (scaffold, eval hooks, auth, orders, payments, locations, dispatch,
+  tracking, AI support, simulator and docs), one phase per session. Each session ended by updating `HANDOFF.md`
+  (state, decisions, versions, known issues) so the next session started from written facts, not memory.
+- The agent proposed options; I made the design decisions (stack, queue in Postgres, reserving capacity at offer
+  time, SSE over WebSocket, Gemini timeout, Fly region, and so on). The decisions are recorded in `HANDOFF.md`.
+- Tests were written first for each phase; the build must stay green, with JaCoCo enforcing 80% line coverage.
+- Every phase and every later change went through its own branch and pull request (#1 to #16), reviewed and
+  merged by me.
+
+**How AI output was checked**
+
+- Every phase had to pass `./gradlew check` (unit + Testcontainers integration tests against real Postgres 16 and
+  Redis 7), plus `ModularityTest` for module boundaries.
+- Concurrency claims are tested, not assumed: `DispatchRaceIT` (no double assignment, no over-capacity),
+  `NoPostgresWritesPerPingIT`, webhook forgery and replay tests, and the simulator against the running app.
+- The live deployment was checked with `curl` against the SPEC endpoints after each deploy.
+
+**Where AI needed correcting**
+
+- Library versions were not taken from the agent's memory: each pairing with Spring Boot 4.1 was checked against
+  the artifacts' POMs on Maven Central before use (see "Versions" in `HANDOFF.md`).
+- The Gemini timeout was raised twice (to 20 s, then 45 s) after real answers were slower than first assumed.
+- Explanations generated for interview prep were re-checked against the code; one wrongly said support did not use
+  tool calls and was corrected.
