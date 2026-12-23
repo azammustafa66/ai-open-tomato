@@ -131,6 +131,9 @@ on each question; ADMIN sees late orders in `GET /api/ops/delays`.
 | `RATE_LIMIT_ENABLED` | `true` | Token-bucket rate limiting (see [Rate limiting](#rate-limiting)) |
 | `RATE_LIMIT_REDIS_TIMEOUT` | `250ms` | A slower bucket check lets the request through unchecked |
 | `POSTGRES_HOST_PORT` / `REDIS_HOST_PORT` / `APP_HOST_PORT` | `5432` / `6379` / `8080` | Compose host ports only |
+| `EMBEDDED_REDIS` | `false` | Image start script runs its own Redis on `127.0.0.1` and points `REDIS_URL` at it (Fly.io) |
+| `EMBEDDED_REDIS_MAXMEMORY` | `96mb` | Memory cap of that embedded Redis |
+| `JAVA_MAX_RAM_PERCENTAGE` | `75` | JVM heap as a share of the container's memory |
 
 ## Rate limiting
 
@@ -150,6 +153,39 @@ and expire once the bucket would be full again. If Redis fails or is slow the re
 row Redis is skipped for 10 s, so an outage adds no per-request timeout and only a warning or two per 10 s. Behind
 a proxy, use `server.forward-headers-strategy=native` with `server.tomcat.remoteip.internal-proxies` set to the
 proxy's addresses only, so the client IP is the real one and cannot be faked with `X-Forwarded-For`.
+
+## Deploy on Fly.io
+
+The app runs as one Fly Machine (`tomato-live`, org `azam-988`, region `bom`, next to the Supabase database in
+Mumbai). `fly.toml` holds the non-secret settings:
+
+- `EMBEDDED_REDIS=true`: `docker-entrypoint.sh` starts Redis inside the container, bound to `127.0.0.1`, with
+  no persistence and a 96 MB cap. Locations, SSE fan-out and rate-limit buckets are short-lived, so a restart
+  only drops riders until their next ping. docker-compose leaves the flag off and keeps its own Redis.
+- `TOMATO_EVAL_ENABLED=true` for the SPEC test hook.
+- `SERVER_FORWARD_HEADERS_STRATEGY=native`: Tomcat takes the client IP from Fly's `X-Forwarded-For`, trusting it
+  only from private addresses, so the register limit is per real client.
+- The machine stops when idle and starts on the next request. Queued dispatch jobs wait in Postgres.
+
+Secrets go in with `fly secrets`, never in `fly.toml`:
+
+| Secret | Value |
+|---|---|
+| `DB_URL` | `jdbc:postgresql://<session pooler host>:5432/postgres?sslmode=require` (the session pooler, not 6543) |
+| `DB_USER` / `DB_PASSWORD` | Supabase pooler user (`postgres.<project-ref>`) and password |
+| `JWT_SECRET` | random, at least 32 bytes |
+| `GEMINI_API_KEY` | Gemini key |
+| `TOMATO_WEBHOOK_SECRET` | `whsec_aiopen_r2_test` |
+| `ADMIN_EMAIL` / `ADMIN_PASSWORD` | optional, both or neither |
+
+```sh
+fly apps create tomato-live -o azam-988
+fly secrets import --stage -a tomato-live < secrets.env   # NAME=VALUE lines, keep the file out of git
+fly deploy --ha=false
+fly status && fly logs
+```
+
+The first start runs Flyway V1–V8 against Supabase.
 
 ## Tests and coverage
 

@@ -4,3 +4,8 @@ build
 .idea
 docs
 *.md
+.env
+.env.*
+bin
+simulator
+.claude

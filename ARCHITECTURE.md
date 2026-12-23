@@ -285,9 +285,10 @@ Tests are written first for every phase. `./gradlew check` runs everything and e
 
 - **Dockerfile:**
   - Two stages: `gradle:9.9.4-jdk21` builds the boot jar, and `eclipse-temurin:21-jre` runs it as a non-root `app` user on port 8080.
-  - The JVM is started with `-XX:MaxRAMPercentage=75`.
+  - `docker-entrypoint.sh` starts the JVM with `-XX:MaxRAMPercentage` from `JAVA_MAX_RAM_PERCENTAGE` (default 75), after an optional embedded Redis.
   - `lombok.config` is copied into the build stage.
 - **docker-compose.yml:** `postgres:16` and `redis:7` with health checks, plus `app`. Host ports are set by `POSTGRES_HOST_PORT`, `REDIS_HOST_PORT` and `APP_HOST_PORT`. Compose reads a local, gitignored `.env` for `GEMINI_API_KEY`.
+- **Fly.io:** `fly.toml` runs one `shared-cpu-1x` machine with 1 GB in `bom`, health-checked on `/actuator/health`, stopped when idle. `EMBEDDED_REDIS=true` makes `docker-entrypoint.sh` start Redis on `127.0.0.1` inside the same container (no persistence, 96 MB cap). Postgres is Supabase through its session pooler. Fly's proxy sets `X-Forwarded-For`, and `server.forward-headers-strategy=native` makes Tomcat use it. More than one machine would need a shared Redis instead of the embedded one.
 - **Required configuration:**
   - The app refuses to start without `TOMATO_WEBHOOK_SECRET` and `GEMINI_API_KEY`.
   - `JWT_SECRET` must be at least 32 bytes and has a dev-only default. Set it on any real deployment.

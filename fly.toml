@@ -1,0 +1,45 @@
+# Fly.io config for Tomato Live (org azam-988, region bom = Mumbai, next to the Supabase database).
+# Secrets (DB_URL, DB_USER, DB_PASSWORD, JWT_SECRET, GEMINI_API_KEY, TOMATO_WEBHOOK_SECRET, ADMIN_*) are set with
+# `fly secrets`, never here. See README "Deploy on Fly.io".
+app = "tomato-live"
+primary_region = "bom"
+
+[build]
+  dockerfile = "Dockerfile"
+
+[env]
+  # Redis runs inside the app's container (docker-entrypoint.sh): one machine, no extra add-on.
+  EMBEDDED_REDIS = "true"
+  # Leaves room for the embedded Redis (capped at 96 MB) next to the JVM heap.
+  JAVA_MAX_RAM_PERCENTAGE = "65"
+  # SPEC.md test hook POST /api/eval/actors.
+  TOMATO_EVAL_ENABLED = "true"
+  # Fly's proxy sends X-Forwarded-For and X-Forwarded-Proto; Tomcat trusts them only from private addresses,
+  # so the register rate limit sees the real client IP.
+  SERVER_FORWARD_HEADERS_STRATEGY = "native"
+
+[http_service]
+  internal_port = 8080
+  force_https = true
+  # Stops when idle and starts again on the next request. Queued dispatch jobs live in Postgres and resume.
+  auto_stop_machines = "stop"
+  auto_start_machines = true
+  min_machines_running = 0
+  processes = ["app"]
+
+  [http_service.concurrency]
+    type = "connections"
+    # SSE streams hold a connection each.
+    soft_limit = 400
+    hard_limit = 500
+
+  [[http_service.checks]]
+    grace_period = "60s"
+    interval = "15s"
+    timeout = "5s"
+    method = "GET"
+    path = "/actuator/health"
+
+[[vm]]
+  size = "shared-cpu-1x"
+  memory = "1gb"
