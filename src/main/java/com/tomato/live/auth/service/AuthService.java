@@ -8,6 +8,8 @@ import com.tomato.live.auth.dto.TokenResponse;
 import com.tomato.live.auth.model.Role;
 import com.tomato.live.auth.validation.EmailAddresses;
 import com.tomato.live.common.exception.ApiException;
+import com.tomato.live.ratelimit.model.RateLimitPlan;
+import com.tomato.live.ratelimit.service.RateLimiter;
 import com.tomato.live.restaurant.service.RestaurantDirectory;
 import com.tomato.live.rider.service.RiderRegistry;
 import java.util.UUID;
@@ -16,7 +18,10 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionTemplate;
 
-/** Email/password accounts. BCrypt runs outside the transaction; the user and its rider/restaurant row commit together. */
+/**
+ * Email/password accounts. BCrypt runs outside the transaction; the user and its rider/restaurant row commit together.
+ * Login tries are limited per email before any BCrypt check, so guessing one account's password is slow from any IP.
+ */
 @Service
 public class AuthService {
 
@@ -31,11 +36,12 @@ public class AuthService {
     private final JwtService jwt;
     private final JwtProperties jwtProperties;
     private final TransactionTemplate transactions;
+    private final RateLimiter rateLimiter;
     /** Compared against when the email is unknown, so both failures cost one BCrypt check. */
     private final String dummyHash;
 
     AuthService(UserAccounts accounts, RiderRegistry riders, RestaurantDirectory restaurants, PasswordEncoder encoder,
-            JwtService jwt, JwtProperties jwtProperties, TransactionTemplate transactions) {
+            JwtService jwt, JwtProperties jwtProperties, TransactionTemplate transactions, RateLimiter rateLimiter) {
         this.accounts = accounts;
         this.riders = riders;
         this.restaurants = restaurants;
@@ -43,6 +49,7 @@ public class AuthService {
         this.jwt = jwt;
         this.jwtProperties = jwtProperties;
         this.transactions = transactions;
+        this.rateLimiter = rateLimiter;
         this.dummyHash = encoder.encode(UUID.randomUUID().toString());
     }
 
@@ -60,12 +67,15 @@ public class AuthService {
     }
 
     public TokenResponse login(LoginRequest request) {
-        var stored = accounts.findCredentials(EmailAddresses.normalize(request.email()));
+        String email = EmailAddresses.normalize(request.email());
+        rateLimiter.enforce(RateLimitPlan.LOGIN, email);
+        var stored = accounts.findCredentials(email);
         String hash = stored.map(UserAccounts.StoredCredentials::passwordHash).orElse(dummyHash);
         boolean matches = encoder.matches(request.password(), hash);
         if (stored.isEmpty() || !matches) {
             throw new ApiException(HttpStatus.UNAUTHORIZED, INVALID_CREDENTIALS, INVALID_CREDENTIALS_DETAIL);
         }
+        rateLimiter.refund(RateLimitPlan.LOGIN, email);
         UserAccounts.StoredCredentials user = stored.get();
         return tokenFor(new CurrentActor(user.id(), user.role(), actorIdOf(user.id(), user.role())));
     }

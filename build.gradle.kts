@@ -22,6 +22,7 @@ repositories {
 extra["springModulithVersion"] = "2.1.3"
 extra["springAiVersion"] = "2.0.4"
 val springdocVersion = "3.2.0"
+val bucket4jVersion = "8.23.0"
 
 dependencyManagement {
     imports {
@@ -45,6 +46,8 @@ dependencies {
     implementation("org.springframework.boot:spring-boot-starter-security-oauth2-resource-server")
     // AI support (M7): Gemini through Spring AI's Google GenAI starter; version from the Spring AI BOM (2.0.4).
     implementation("org.springframework.ai:spring-ai-starter-model-google-genai")
+    // Rate limiting (bonus): token buckets in Redis through Bucket4j's Lettuce backend (atomic CAS, no Lua of our own).
+    implementation("com.bucket4j:bucket4j_jdk17-lettuce:$bucket4jVersion")
     runtimeOnly("org.postgresql:postgresql")
     // Lombok (version from Spring Boot's dependency management): constructors and loggers. Settings in lombok.config.
     compileOnly("org.projectlombok:lombok")
