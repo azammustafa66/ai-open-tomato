@@ -1,8 +1,9 @@
-# Fly.io config for Tomato Live (org azam-988, region bom = Mumbai, next to the Supabase database).
+# Fly.io config for Tomato Live (org azam-988, region sin = Singapore, the closest open region to the
+# Supabase database in Mumbai; Fly no longer lets new machines start in bom).
 # Secrets (DB_URL, DB_USER, DB_PASSWORD, JWT_SECRET, GEMINI_API_KEY, TOMATO_WEBHOOK_SECRET, ADMIN_*) are set with
 # `fly secrets`, never here. See README "Deploy on Fly.io".
 app = "tomato-live"
-primary_region = "bom"
+primary_region = "sin"
 
 [build]
   dockerfile = "Dockerfile"

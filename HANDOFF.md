@@ -593,8 +593,8 @@ is down.
 
 ## Deploy: Fly.io (user request, branch `chore/fly-deploy`)
 
-- User decisions: Fly.io, org `azam-988` (the personal org's slug; flyctl lists it as `personal`), region `bom`,
-  Redis inside the app machine, keep Supabase as Postgres.
+- User decisions: Fly.io, org `azam-988` (the personal org's slug; flyctl lists it as `personal`), region `bom`
+  (moved to `sin` at deploy time: Fly refuses new machines in `bom`; user picked Singapore), Redis inside the app machine, keep Supabase as Postgres.
 - flyctl 0.5.40 installed with Homebrew and signed in. The org has no other apps and runs on welcome credit
   (3 machines at most, each stopped 5 min after start, `fly redis` needs a card).
 - `fly.toml`: app `tomato-live`, one `shared-cpu-1x` 1 GB machine, health check `/actuator/health`, auto stop and
@@ -607,7 +607,17 @@ is down.
   hook worked, Redis held keys, both processes ran as `app`.
 - `GET /` now redirects (302) to `/docs` without a token (user request): `OpenApiConfig` view controller,
   `SecurityConfig` permits only GET on `/`. Two new tests in `OpenApiDocsIT`.
-- Not done yet: `fly apps create`, `fly secrets import --stage` (mapping `SUPABASE_*` from `.env` to `DB_*`,
-  a new random `JWT_SECRET`, webhook secret `whsec_aiopen_r2_test`) and `fly deploy --ha=false`. They need
-  the user's approval; the auto-mode check blocked `fly apps create`. Then: first Flyway run on Supabase,
-  smoke test and simulator against `https://tomato-live.fly.dev`.
+- Launched 2026-12-23 with the user's go-ahead: `fly apps create tomato-live -o azam-988`, six secrets staged
+  with `fly secrets import --stage` (`DB_URL`/`DB_USER`/`DB_PASSWORD` mapped from the `SUPABASE_*` keys in `.env`,
+  `GEMINI_API_KEY`, a new random `JWT_SECRET`, `TOMATO_WEBHOOK_SECRET=whsec_aiopen_r2_test`), then
+  `fly deploy --ha=false --remote-only`. The first deploy failed: Fly refuses new machines in `bom`.
+  The second deploy, in `sin`, succeeded (machine `857793dc719478`).
+- On the live app: Flyway found the Supabase schema already at V8, so nothing ran. The app started in 23 s.
+  `GET /` gives 302 to `/docs`, health is UP, `/docs` and `/docs/api` give 200, `/api/orders` without a token
+  gives 401, and a fake `X-Role`/`X-User-Id` with no token also gives 401.
+- Simulator against `https://tomato-live.fly.dev` (30 orders, 15 riders): PASS. 30/30 delivered, 0 double
+  assignments, 0 capacity violations, 3 offers ignored, assigned p50 16.9 s / p95 47.5 s, delivered p50 47.8 s.
+  Run it with `simulator/.venv/bin/python`: the system `python3` can't install the pinned httpx.
+- Redis logs a `vm.overcommit_memory` warning. It doesn't matter here because persistence is off.
+- Later deploys: `fly deploy --ha=false`. The app's JWT secret now exists only on Fly, so tokens from a local
+  run won't work against the hosted app.

@@ -162,8 +162,8 @@ rightmost untrusted entry, which Fly's proxy writes, so a client cannot fake it.
 
 ## Deploy on Fly.io
 
-The app runs as one Fly Machine (`tomato-live`, org `azam-988`, region `bom`, next to the Supabase database in
-Mumbai). `fly.toml` holds the non-secret settings:
+The app runs as one Fly Machine (`tomato-live`, org `azam-988`, region `sin`, Singapore: Fly closed Mumbai, `bom`,
+to new machines, and Singapore is the closest open region to the Supabase database in Mumbai). `fly.toml` holds the non-secret settings:
 
 - `EMBEDDED_REDIS=true`: `docker-entrypoint.sh` starts Redis inside the container, bound to `127.0.0.1`, with
   no persistence and a 96 MB cap. Locations, SSE fan-out and rate-limit buckets are short-lived, so a restart

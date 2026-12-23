@@ -24,7 +24,7 @@ flowchart LR
   end
 ```
 
-In production it runs on one Fly.io machine in Mumbai (`bom`) with Redis inside the same container, and Postgres is Supabase in the same region (section 12). Locally, docker-compose runs Postgres and Redis as separate containers.
+In production it runs on one Fly.io machine in Singapore (`sin`) with Redis inside the same container, and Postgres is Supabase in Mumbai (section 12). Fly no longer starts new machines in Mumbai, so each database round trip crosses between the two cities, roughly 60 ms each way. Locally, docker-compose runs Postgres and Redis as separate containers.
 
 The stack is Java 21, Spring Boot 4.1, Spring Modulith 2.1, Spring AI 2.0 (Google GenAI starter), JdbcClient with hand-written SQL (no JPA), Flyway, springdoc (`/docs`), Lombok, and JUnit 5 with Testcontainers.
 
@@ -291,7 +291,7 @@ Tests are written first for every phase. `./gradlew check` runs everything and e
   - `docker-entrypoint.sh` starts the JVM with `-XX:MaxRAMPercentage` from `JAVA_MAX_RAM_PERCENTAGE` (default 75), after an optional embedded Redis.
   - `lombok.config` is copied into the build stage.
 - **docker-compose.yml:** `postgres:16` and `redis:7` with health checks, plus `app`. Host ports are set by `POSTGRES_HOST_PORT`, `REDIS_HOST_PORT` and `APP_HOST_PORT`. Compose reads a local, gitignored `.env` for `GEMINI_API_KEY`.
-- **Fly.io:** `fly.toml` runs one `shared-cpu-1x` machine with 1 GB in `bom`, health-checked on `/actuator/health`, stopped when idle. `EMBEDDED_REDIS=true` makes `docker-entrypoint.sh` start Redis on `127.0.0.1` inside the same container (no persistence, 96 MB cap). Postgres is Supabase through its session pooler. Fly's proxy sets `X-Forwarded-For`, and `server.forward-headers-strategy=native` makes Tomcat use it. More than one machine would need a shared Redis instead of the embedded one.
+- **Fly.io:** `fly.toml` runs one `shared-cpu-1x` machine with 1 GB in `sin`, health-checked on `/actuator/health`, stopped when idle. `EMBEDDED_REDIS=true` makes `docker-entrypoint.sh` start Redis on `127.0.0.1` inside the same container (no persistence, 96 MB cap). Postgres is Supabase through its session pooler. Fly's proxy sets `X-Forwarded-For`, and `server.forward-headers-strategy=native` makes Tomcat use it. More than one machine would need a shared Redis instead of the embedded one.
 - **Supabase:** Postgres 17 in `ap-south-1`, reached through the session pooler on port 5432 with `sslmode=require` (the transaction pooler on 6543 breaks prepared statements, and the direct host is IPv6-only). The Data API is off, and V8's RLS is the backstop if it is turned on again.
 - **Required configuration:**
   - The app refuses to start without `TOMATO_WEBHOOK_SECRET` and `GEMINI_API_KEY`.
