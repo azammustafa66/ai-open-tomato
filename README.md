@@ -4,6 +4,9 @@ Backend for a food-delivery platform: orders with idempotent creation, a signed 
 locations, background dispatch with 30 s offers, SSE tracking with ETA, and AI support grounded in the database.
 Java 21, Spring Boot 4, Postgres 16, Redis 7, Flyway, Spring Modulith, Spring AI (Gemini).
 
+Hosted on Fly.io at `https://tomato-live.fly.dev` once deployed (see [Deploy on Fly.io](#deploy-on-flyio)), with
+Supabase as Postgres. Opening the bare URL redirects to the Swagger UI.
+
 | Document | What it covers |
 |---|---|
 | `README.md` | Running it, the API, configuration, tests, simulator |
@@ -17,7 +20,7 @@ Java 21, Spring Boot 4, Postgres 16, Redis 7, Flyway, Spring Modulith, Spring AI
 ```bash
 TOMATO_WEBHOOK_SECRET=whsec_aiopen_r2_test TOMATO_EVAL_ENABLED=true docker compose up -d --build
 curl -s localhost:8080/actuator/health          # {"status":"UP",...}
-open http://localhost:8080/docs                 # Swagger UI; OpenAPI JSON at /docs/api
+open http://localhost:8080/                     # redirects to the Swagger UI at /docs; OpenAPI JSON at /docs/api
 ```
 
 `TOMATO_WEBHOOK_SECRET` and `GEMINI_API_KEY` are required (the app will not start without them; put the key in
@@ -34,6 +37,7 @@ Every endpoint needs `Authorization: Bearer <jwt>` unless marked open. Roles: CU
 
 | Endpoint | Who | Success | Errors (besides 401 `UNAUTHORIZED`, 400 `MALFORMED_REQUEST` / `VALIDATION_FAILED`) |
 |---|---|---|---|
+| `GET /` | open | 302 to `/docs` (Swagger UI) | |
 | `POST /api/auth/register` | open; CUSTOMER, RESTAURANT (`name`, `location`), RIDER (`capacity`) | 201 token | 409 `EMAIL_TAKEN` |
 | `POST /api/auth/login` | open | 200 token | 401 `INVALID_CREDENTIALS` |
 | `GET /api/auth/me` | any role | 200 `{user_id, role, actor_id}` | |
@@ -151,8 +155,10 @@ Over the limit the answer is 429 `RATE_LIMITED` in the usual problem format with
 limited responses also carry `X-RateLimit-Remaining`. Redis keys are `rate-limit:<plan>:<sha-256 of the subject>`
 and expire once the bucket would be full again. If Redis fails or is slow the request is allowed; after 3 failures in a
 row Redis is skipped for 10 s, so an outage adds no per-request timeout and only a warning or two per 10 s. Behind
-a proxy, use `server.forward-headers-strategy=native` with `server.tomcat.remoteip.internal-proxies` set to the
-proxy's addresses only, so the client IP is the real one and cannot be faked with `X-Forwarded-For`.
+a proxy, use `server.forward-headers-strategy=native` so the register limit keys on the real client IP. `fly.toml`
+sets it. Tomcat trusts `X-Forwarded-For` only from private addresses (its default `internal-proxies`) and takes the
+rightmost untrusted entry, which Fly's proxy writes, so a client cannot fake it. Behind any other proxy, set
+`server.tomcat.remoteip.internal-proxies` to that proxy's addresses.
 
 ## Deploy on Fly.io
 
@@ -185,7 +191,9 @@ fly deploy --ha=false
 fly status && fly logs
 ```
 
-The first start runs Flyway V1–V8 against Supabase. The app is then at `https://tomato-live.fly.dev`;
+The first start runs Flyway V1–V8 against Supabase. V8 turns on row-level security for every app table, so
+Supabase's `anon` and `authenticated` roles see nothing; the app owns the tables and is unaffected. Supabase
+runs Postgres 17, while the tests use `postgres:16`. The app is then at `https://tomato-live.fly.dev`;
 `GET /` redirects to the Swagger UI at `/docs`.
 
 ## Tests and coverage
@@ -215,6 +223,7 @@ simulator/run.sh --orders 300 --riders 100       # docker compose up -d --build 
 # or against a running app (Python 3.12):
 pip install -r simulator/requirements.txt
 cd simulator && python simulate.py --orders 300 --riders 100
+cd simulator && python simulate.py --base-url https://tomato-live.fly.dev --orders 50 --riders 20   # hosted
 cd simulator && python -m pytest                 # simulator self-tests
 ```
 
@@ -243,10 +252,11 @@ src/main/java/com/tomato/live/
   ratelimit/   token buckets in Redis (Bucket4j), request filter, login limit API
 src/main/resources/
   application.yml         every setting, with env-var overrides
-  db/migration/V1..V7     Flyway schema
+  db/migration/V1..V8     Flyway schema (V8: row-level security for Supabase)
 src/test/java/...         unit tests, *IT integration tests (Testcontainers), ModularityTest
 simulator/                Python load/consistency simulator (run.sh, simulate.py, tomato_sim/, tests/)
-Dockerfile, docker-compose.yml, lombok.config
+Dockerfile, docker-entrypoint.sh (optional embedded Redis, then the JVM), docker-compose.yml, lombok.config
+fly.toml                  Fly.io app config (secrets are set with `fly secrets`)
 ```
 
 Each module is split into layer subpackages (`controller`, `service`, `repository`, `dto`, `model`, `event`,
