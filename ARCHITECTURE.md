@@ -36,7 +36,7 @@ Each top-level package under `com.tomato.live` is a Modulith application module:
 |---|---|
 | `common` (open) | Error format (`ApiException`, `GlobalProblemHandler`), `GeoPoint` / `LatLng` / `Money`, clock and OpenAPI config, raw-body JSON reader |
 | `auth` | Register and login (BCrypt), HS256 JWT issue and verify, roles, security filter chain, 401/403 as ProblemDetail, admin seeder |
-| `restaurant` | Restaurant directory (lookup, position) |
+| `restaurant` | Restaurant directory (lookup, position) and the `GET /api/restaurants` list (haversine in SQL, nearest first, paged) |
 | `rider` | Rider registry and capacity (`load` reserve and release) |
 | `order` | Order creation with idempotency, state machine, CAS transitions, timeline (`order_events`), tracking and payment views used by other modules |
 | `payment` | Webhook signature verification, event de-duplication, marking orders paid |
@@ -222,7 +222,7 @@ A ping never writes to Postgres (`NoPostgresWritesPerPingIT` proves it). `Offlin
 2. **Gemini path.**
    - Spring AI `ChatClient` uses tool calling with the configured model (`GEMINI_MODEL`, default `gemini-3.5-flash-lite`, temperature 0).
    - The system prompt says to answer only from tool output.
-   - The call runs on a virtual thread with a 20 s timeout and never holds a database transaction.
+   - The call runs on a virtual thread with a 45 s timeout and never holds a database transaction.
 3. **Grounding check.** `GroundingCheck` rejects an answer that states an order status other than the one the tools returned.
 4. **Rules fallback.** `IntentClassifier` (where, why late, other) and `AnswerTemplates` build a deterministic answer from the same facts. It is used when Gemini errors, times out, returns a blank answer or fails grounding.
 5. **Response.** The answer comes back as `{answer, intent, facts{status, eta_seconds, delay_reason}, source: "gemini"|"rules"}`. `facts` always matches `GET /api/orders/{id}`.
@@ -315,5 +315,6 @@ Tests are written first for every phase. `./gradlew check` runs everything and e
 | Redis for locations | High-frequency pings stay off Postgres. Positions are disposable. |
 | Rules fallback for AI | Support always answers, and always from database facts, even when the model fails. |
 | 404 for strangers' orders | Order ids cannot be enumerated. |
+| Restaurant list: haversine in SQL, no geo index | The table holds hundreds of rows, not millions, so a scan with the distance computed in Postgres is fine and pages before rows reach the app. PostGIS or a lat/lng box index comes when the count grows. |
 | Fly.io, one machine, Redis embedded | Free-tier friendly: no Redis add-on and no second machine. Redis data is disposable, so losing it on a restart is fine. Scaling out means moving Redis to a shared instance first. |
 | Supabase as Postgres, with RLS on | A free managed Postgres near the app. RLS with no policies closes the Data API path without touching the app, which owns the tables. |

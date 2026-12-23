@@ -89,4 +89,4 @@ tomato:
     late-orders-limit: 500
     gemini:
       # Past this the rules answer instead (also on a model error or an ungrounded answer).
-      timeout: 20s
+      timeout: 45s

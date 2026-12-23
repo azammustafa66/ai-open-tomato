@@ -52,7 +52,7 @@ class SupportConfigTest {
             assertThat(properties.paymentPendingAfter()).isEqualTo(Duration.ofMinutes(5));
             assertThat(properties.kitchenDelayAfter()).isEqualTo(Duration.ofMinutes(20));
             assertThat(properties.unassignedAfter()).isEqualTo(Duration.ofMinutes(2));
-            assertThat(properties.gemini().timeout()).isEqualTo(Duration.ofSeconds(20));
+            assertThat(properties.gemini().timeout()).isEqualTo(Duration.ofSeconds(45));
         });
     }
 
@@ -66,5 +66,13 @@ class SupportConfigTest {
         assertThat(main.getProperty("spring.ai.google.genai.chat.model"))
                 .hasToString("${GEMINI_MODEL:gemini-3.5-flash-lite}");
         assertThat(main.getProperty("spring.autoconfigure.exclude[0]")).isNull();
+        assertThat(main.getProperty("tomato.support.gemini.timeout")).hasToString("45s");
+    }
+
+    @Test
+    void theGeminiTimeoutCanBeSetFromTheEnvironment() {
+        runner.withPropertyValues("tomato.support.gemini.timeout=30s").run(context ->
+                assertThat(context.getBean(SupportProperties.class).gemini().timeout())
+                        .isEqualTo(Duration.ofSeconds(30)));
     }
 }

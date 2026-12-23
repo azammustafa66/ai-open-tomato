@@ -7,7 +7,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.redirectedUrl;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-
+import com.jayway.jsonpath.JsonPath;
 import com.tomato.live.support.IntegrationTest;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -25,6 +25,17 @@ class OpenApiDocsIT {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.openapi").exists())
                 .andExpect(jsonPath("$.info.title").value("Tomato Live API"));
+    }
+
+    @Test
+    void theDocsOpenWithAWalkthroughOfAWholeOrder() throws Exception {
+        String description = JsonPath.read(
+                mvc.perform(get("/docs/api")).andReturn().getResponse().getContentAsString(), "$.info.description");
+
+        assertThat(description).contains("How to test",
+                "/api/eval/actors", "/api/auth/register", "/api/restaurants", "Idempotency-Key",
+                "/api/payments/webhook", "X-Signature", "/api/riders/{id}/location", "/api/riders/{id}/offers",
+                "/api/orders/{id}/track", "/api/support/ask");
     }
 
     @Test

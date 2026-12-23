@@ -27,6 +27,10 @@ open http://localhost:8080/                     # redirects to the Swagger UI at
 a local `.env`, which is gitignored). If host port 5432/6379/8080 is taken, set
 `POSTGRES_HOST_PORT`, `REDIS_HOST_PORT` or `APP_HOST_PORT`. Compose reads the local `.env` itself.
 
+[STEPS.md](STEPS.md) walks through every role with `curl`, from register and login to a delivered order.
+The top of `/docs` walks through one whole order (actors, restaurant list, order, signed webhook, statuses, rider
+pings and offers, tracking, support); the text lives in `src/main/resources/openapi/description.md`.
+
 Run locally instead: `docker compose up -d postgres redis`, then
 `TOMATO_WEBHOOK_SECRET=... GEMINI_API_KEY=... ./gradlew bootRun`.
 
@@ -41,6 +45,7 @@ Every endpoint needs `Authorization: Bearer <jwt>` unless marked open. Roles: CU
 | `POST /api/auth/register` | open; CUSTOMER, RESTAURANT (`name`, `location`), RIDER (`capacity`) | 201 token | 409 `EMAIL_TAKEN` |
 | `POST /api/auth/login` | open | 200 token | 401 `INVALID_CREDENTIALS` |
 | `GET /api/auth/me` | any role | 200 `{user_id, role, actor_id}` | |
+| `GET /api/restaurants?lat=&lng=&radius_km=&page=&size=` | any role | 200 `{restaurants:[{id, name, location, distance_km}], page, size, total}`: with `lat`+`lng`, those within `radius_km` (default 10, max 50) nearest first; without, all by name | |
 | `POST /api/orders` + header `Idempotency-Key` | CUSTOMER | 201 order (a replay is 201 with `Idempotent-Replayed: true`) | 400 `IDEMPOTENCY_KEY_REQUIRED`, 409 `IDEMPOTENCY_KEY_REUSED`, 404 `RESTAURANT_NOT_FOUND`, 403 `FORBIDDEN` |
 | `GET /api/orders/{id}` | the order's customer, restaurant, assigned rider; ADMIN | 200 order | 404 `ORDER_NOT_FOUND` (also for anyone else) |
 | `POST /api/orders/{id}/status` `{"status": ...}` | restaurant: ACCEPTED, READY; rider: PICKED_UP, DELIVERED; cancel (`CANCELLED`): customer in PLACED, restaurant in PLACED/ACCEPTED, ADMIN before PICKED_UP | 200 order | 409 `ILLEGAL_TRANSITION`, 409 `PAYMENT_PENDING` (accept before paid), 403 `FORBIDDEN`, 404 `ORDER_NOT_FOUND` |
@@ -104,7 +109,7 @@ curl -s localhost:8080/api/payments/webhook -H 'Content-Type: application/json' 
 
 - Gemini (`GEMINI_MODEL`, key `GEMINI_API_KEY`, required) answers using tool calls (`get_order_status`,
   `get_order_timeline`, `get_rider_eta`, `get_delay_reason`) bound to that one order, so every fact comes from the
-  database. The answer is checked against the tools' status; a blank, ungrounded, failed or slow (20 s, `TOMATO_SUPPORT_GEMINI_TIMEOUT`) answer falls
+  database. The answer is checked against the tools' status; a blank, ungrounded, failed or slow (45 s, `TOMATO_SUPPORT_GEMINI_TIMEOUT`) answer falls
   back to the rules. `source` is `gemini`.
 - The rules fallback gives a rule-based answer from the same facts (`source` = `rules`). Tests use a dummy key
   and a model that always fails (`OfflineGeminiConfig`), so they never call Google and always get the rules.
@@ -233,6 +238,16 @@ Flags: `--base-url` (default `http://localhost:8080`), `--orders` (200), `--ride
 `TOMATO_WEBHOOK_SECRET` (default `whsec_aiopen_r2_test`); the app needs `TOMATO_EVAL_ENABLED=true`. The same seed
 gives the same positions, routes, ignores and pauses. Wait at least `RIDER_OFFLINE_SECONDS` (60 s) between
 back-to-back runs: the previous run's riders stay online that long and would be sent offers nobody answers.
+
+### Demo restaurants
+
+`simulator/seed_demo.py` (standard library only) registers ten demo restaurants around Bandra and Andheri,
+Mumbai, through `POST /api/auth/register`. A second run skips the ones that exist (409). Each signs in with its
+email (`<slug>@demo.tomato-live.example`) and the `--password` / `DEMO_PASSWORD` given at seed time.
+
+```bash
+python3 simulator/seed_demo.py --base https://tomato-live.fly.dev
+```
 
 ## Project structure
 
