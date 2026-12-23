@@ -647,3 +647,9 @@ is down.
   `TOMATO_SUPPORT_GEMINI_TIMEOUT`. Reason: on the hosted app the first Gemini call after a cold start took over 20 s
   and fell back to the rules answer.
 - `SupportConfigTest` pins the default, the yml value and the env override.
+
+## Support tool-call code walkthrough
+
+- `GeminiSupportAgent.answer` registers an order's tools with Spring AI via `.tools(tools)`.
+- `SupportTools` defines the four model-callable methods with `@Tool`. `SupportService.ask` checks the caller's
+  access before creating the order-bound tools. `GeminiSupportIT` covers tool registration and execution.
