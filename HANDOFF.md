@@ -653,3 +653,5 @@ is down.
 - `GeminiSupportAgent.answer` registers an order's tools with Spring AI via `.tools(tools)`.
 - `SupportTools` defines the four model-callable methods with `@Tool`. `SupportService.ask` checks the caller's
   access before creating the order-bound tools. `GeminiSupportIT` covers tool registration and execution.
+- `OrderTimelineQueries` binds the order ID in its Postgres reads and maps rows into Java records. Spring AI
+  sends the tool return values to Gemini as JSON. ETA also uses Redis rider locations.
